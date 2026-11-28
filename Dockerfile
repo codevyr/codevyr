@@ -21,8 +21,9 @@ WORKDIR /app
 # Create non-root user
 RUN groupadd -g 1001 nodejs && useradd -m -u 1001 -g nodejs nextjs
 
-# Install wget for healthcheck
-RUN apt-get update && apt-get install -y --no-install-recommends wget && rm -rf /var/lib/apt/lists/*
+# Take the fixes Debian has published since the base image was built.
+# Nothing is installed: the healthcheck below runs on Node.
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
 
 # The runtime only runs `node server.js` (deps are baked into .next/standalone);
 # the bundled npm CLI is never invoked here and its vendored deps
@@ -50,6 +51,6 @@ USER nextjs
 
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD wget -qO- http://127.0.0.1:3000/ || exit 1
+  CMD ["node", "-e", "fetch('http://127.0.0.1:3000/').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
 
 CMD ["/app/docker-entrypoint.sh"]
