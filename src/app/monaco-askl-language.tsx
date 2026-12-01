@@ -231,21 +231,21 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                     label: 'or',
                     kind: monaco.languages.CompletionItemKind.Operator,
                     insertText: 'or ',
-                    detail: 'operator: disjoin filters of one dimension, or anchors into one branch',
+                    detail: 'operator: either holds; joins expressions of any kinds (`"a" or "b"`, `"main" or func`)',
                     range: range,
                 },
                 {
                     label: 'and',
                     kind: monaco.languages.CompletionItemKind.Operator,
                     insertText: 'and ',
-                    detail: 'operator: conjoin within an expression (binds tighter than `or`)',
+                    detail: 'operator: both hold, as different kinds side by side do (binds tighter than `or`)',
                     range: range,
                 },
                 {
                     label: 'not',
                     kind: monaco.languages.CompletionItemKind.Operator,
                     insertText: 'not ',
-                    detail: 'operator: exclude (accumulates and inherits, like ignore)',
+                    detail: 'operator: exclude (beside a name, join with `and`: `"main" and not "len"`)',
                     range: range,
                 },
                 {
@@ -486,6 +486,20 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                     contents: [
                         { value: '**use shortcut**' },
                         { value: '`#name` is shorthand for `use("name")`' },
+                    ],
+                };
+            }
+            if (word.word === 'or' || word.word === 'and') {
+                return {
+                    contents: [
+                        { value: `**${word.word}** (operator)` },
+                        {
+                            value:
+                                'A statement holds one expression of each kind (name, type, project, package, ' +
+                                'relationship): two names side by side are an error, written `"a" or "b"` (either) ' +
+                                'or `"a" and "b"` (both). Different kinds side by side mean `and`: `func "main"`. ' +
+                                'A combination that can never match (`"a" and "b"`, `func and data`) is an error.',
+                        },
                     ],
                 };
             }
