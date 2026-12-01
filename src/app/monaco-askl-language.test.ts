@@ -90,3 +90,30 @@ describe('askl language: forced is a statement word', () => {
     expect(hover!.provideHover(model('!'), position)).toBeNull();
   });
 });
+
+describe('askl language: one expression per kind per statement', () => {
+  const detailOf = (word: string) =>
+    capture()
+      .completion!.provideCompletionItems(model(word), position)
+      .suggestions.find((s) => s.label === word)?.detail ?? '';
+
+  it('says `or` joins any kinds, and no longer one dimension or anchors only', () => {
+    const or = detailOf('or');
+    expect(or).toContain('any kinds');
+    expect(or).not.toContain('one dimension');
+  });
+
+  it('says `and` is what side by side means across kinds', () => {
+    expect(detailOf('and')).toContain('side by side');
+  });
+
+  it('explains on hover that a statement holds one expression of each kind', () => {
+    const { hover } = capture();
+    for (const word of ['or', 'and']) {
+      const said = hover!.provideHover(model(word), position);
+      const text = said?.contents.map((c) => c.value).join(' ') ?? '';
+      expect(text).toContain('one expression of each kind');
+      expect(text).toContain('"a" or "b"');
+    }
+  });
+});
