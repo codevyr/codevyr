@@ -100,11 +100,13 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                 [/#[a-zA-Z_]\w*/, { token: 'keyword', next: '@maybeCall' }],
 
                 // Boolean operators over predicate verbs (guarded by \b like
-                // the grammar's !XID_CONTINUE, so `order` stays an ident)
-                [/(?:or|and|not)\b/, 'keyword.operator'],
+                // the grammar's !XID_CONTINUE, so `order` stays an ident),
+                // `union` between sources, and `where` before the tests that
+                // filter a source. Not verbs: a `(` after them is a group.
+                [/(?:or|and|not|union|where)\b/, 'keyword.operator'],
 
                 // Known verb names (without @)
-                [/(?:func|file|mod|dir|type|data|macro|field|method|select|filter|ignore|package|project|forced|label|use|preamble|has|refs|declares|holds|calls|writes|takes|reads|inherit|unnest|any|loc|search|layer|ephemeral_symbol|ephemeral_instance|ephemeral_ref)\b/, {
+                [/(?:func|file|mod|dir|type|data|macro|field|method|select|all|quiet|filter|ignore|package|project|forced|label|use|preamble|has|refs|declares|holds|calls|writes|takes|reads|inherit|unnest|any|loc|search|layer|ephemeral_symbol|ephemeral_instance|ephemeral_ref)\b/, {
                     token: 'keyword', next: '@maybeCall',
                 }],
 
@@ -249,6 +251,36 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                     range: range,
                 },
                 {
+                    label: 'where',
+                    kind: monaco.languages.CompletionItemKind.Operator,
+                    insertText: 'where ',
+                    detail: 'after a source: the tests that filter it (`#x where func`, `search("TODO") where project("linux")`)',
+                    range: range,
+                },
+                {
+                    label: 'union',
+                    kind: monaco.languages.CompletionItemKind.Operator,
+                    insertText: 'union ',
+                    detail: 'joins sources: the rows of either (`#x union #y`, `search("a") union search("b")`)',
+                    range: range,
+                },
+                {
+                    label: 'all',
+                    kind: monaco.languages.CompletionItemKind.Keyword,
+                    insertText: 'all where ${1:func}',
+                    insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+                    detail: 'source: the whole index, top level only; `all where func` is every function (budget-bounded)',
+                    range: range,
+                },
+                {
+                    label: 'quiet',
+                    kind: monaco.languages.CompletionItemKind.Keyword,
+                    insertText: 'quiet @${1:name} ',
+                    insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+                    detail: 'in front of a top-level statement: computed (its labels too), not drawn',
+                    range: range,
+                },
+                {
                     label: 'preamble',
                     kind: monaco.languages.CompletionItemKind.Function,
                     insertText: 'preamble',
@@ -277,7 +309,7 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                     kind: monaco.languages.CompletionItemKind.Function,
                     insertText: 'use("${1:name}")',
                     insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                    detail: 'verb',
+                    detail: 'source: what a labelled statement selected (filter it with `where`)',
                     range: range,
                 },
                 {
@@ -301,7 +333,7 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                     kind: monaco.languages.CompletionItemKind.Keyword,
                     insertText: '#${1:name}',
                     insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                    detail: 'shortcut for use("name")',
+                    detail: 'shortcut for use("name"); a source, filtered with `where`',
                     range: range,
                 },
                 {
@@ -443,7 +475,7 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                     kind: monaco.languages.CompletionItemKind.Function,
                     insertText: 'loc("${1:file}", ${2:1})',
                     insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                    detail: 'selector: synthetic anchor for a source location',
+                    detail: 'source: synthetic anchor for a source location',
                     range: range,
                 },
                 {
@@ -451,7 +483,7 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                     kind: monaco.languages.CompletionItemKind.Function,
                     insertText: 'search("${1:query}")',
                     insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                    detail: 'selector: full-text search over indexed source content (literal, no regex)',
+                    detail: 'source: full-text search over indexed source content (literal, no regex); join with `union`',
                     range: range,
                 },
             ];
@@ -486,6 +518,11 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                     contents: [
                         { value: '**use shortcut**' },
                         { value: '`#name` is shorthand for `use("name")`' },
+                        {
+                            value:
+                                'A source: filter it with `where` (`#name where func`) and join it with `union` ' +
+                                '(`#name union #other`).',
+                        },
                     ],
                 };
             }
@@ -498,7 +535,70 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                                 'A statement holds one expression of each kind (name, type, project, package, ' +
                                 'relationship): two names side by side are an error, written `"a" or "b"` (either) ' +
                                 'or `"a" and "b"` (both). Different kinds side by side mean `and`: `func "main"`. ' +
-                                'A combination that can never match (`"a" and "b"`, `func and data`) is an error.',
+                                'A combination that can never match (`"a" and "b"`, `func and data`) is an error. ' +
+                                '`and` and `or` join tests, never sources: `search("a") union search("b")`, `#x where func`.',
+                        },
+                    ],
+                };
+            }
+            if (word.word === 'where') {
+                return {
+                    contents: [
+                        { value: '**where** (after a source)' },
+                        {
+                            value:
+                                'A source (`#x`, `search(…)`, `loc(…)`, `layer { }`, `all`) is followed by `where` and the ' +
+                                'tests that filter it: `#x where func`, `#x where "a"` (the rows of x named a). The filter ends ' +
+                                'at the first word that is not a test, so `#x where func calls { }` works; a statement with no ' +
+                                'source has no `where`. Where it meets `union`, use parentheses: `(#x union #y) where func`.',
+                        },
+                    ],
+                };
+            }
+            if (word.word === 'union') {
+                return {
+                    contents: [
+                        { value: '**union** (joins sources)' },
+                        {
+                            value:
+                                'The rows of either source: `#x union #y`, `search("a") union search("b")`. ' +
+                                'To filter a union, put it in parentheses: `(#x union #y) where func`.',
+                        },
+                    ],
+                };
+            }
+            if (word.word === 'all') {
+                return {
+                    contents: [
+                        { value: '**all** (source)' },
+                        {
+                            value:
+                                'The whole index, at top level only, filtered with `where`: `all where func` is every ' +
+                                'function (budget-bounded). A statement in braces writes its tests alone: `"p" { func }`.',
+                        },
+                    ],
+                };
+            }
+            if (word.word === 'quiet') {
+                return {
+                    contents: [
+                        { value: '**quiet** (in front of a top-level statement)' },
+                        {
+                            value:
+                                'The statement is computed, its labels and braces too, but nothing of it is drawn: ' +
+                                '`quiet @k func { "kmalloc" }; #k where project("linux")`.',
+                        },
+                    ],
+                };
+            }
+            if (word.word === 'select') {
+                return {
+                    contents: [
+                        { value: '**select** (inside braces)' },
+                        {
+                            value:
+                                'Stands inside braces and makes that statement binding: `"foo" { filter("type", "dir") select }`. ' +
+                                'At top level the form is `all where …` (`all where func`).',
                         },
                     ],
                 };
