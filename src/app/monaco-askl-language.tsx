@@ -80,9 +80,6 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                 [/\)/, 'delimiter.parenthesis'],
                 [/[,;=]/, 'delimiter'],
 
-                // Forced verb: !"..."
-                [/!\"/, { token: 'keyword', next: '@forcedString' }],
-
                 // Typed string prefixes glued to the opening quote: g"..." is
                 // a glob pattern; re"..." is reserved; anything else is
                 // rejected by the parser. Must precede the verb-name rule so
@@ -130,9 +127,13 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                 ['', '', '@pop'],
             ],
 
-            // Inside ( ... ) for verb_arguments (positional, named, or both)
+            // Inside ( ... ) for verb_arguments (positional, named, or both),
+            // and the bare words of `forced(calls and writes)` and
+            // `inherit(type)`
             inCall: [
                 { include: '@whitespace' },
+                [/(?:and|or|not)\b/, 'keyword.operator'],
+                [/(?:has|refs|declares|holds|calls|writes|takes|reads|relationship|type)\b(?!\s*=)/, 'keyword'],
                 // Named argument: ident = <value>
                 [/@ident(?=\s*=)/, 'variable', '@namedArg'],
                 // Booleans before the generic ident rule, and guarded by \b
@@ -172,13 +173,6 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                 [/\"/, { token: 'string.quote', bracket: '@close', next: '@pop' }],
             ],
 
-            // Forced verb string (after !)
-            forcedString: [
-                [/[^\\\"]+/, 'string'],
-                [/@escapes/, 'string.escape'],
-                [/\"/, { token: 'string.quote', next: '@pop' }],
-            ],
-
             comment: [
                 [/[^\*]+/, 'comment'],
                 [/\*\//, 'comment', '@pop'],
@@ -198,7 +192,7 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
 
     // 4) Basic autocomplete / snippets
     monaco.languages.registerCompletionItemProvider(languageId, {
-        triggerCharacters: ['@', '!', '"', '{', '#'],
+        triggerCharacters: ['@', '"', '{', '#'],
         provideCompletionItems: (model, position) => {
             const word = model.getWordUntilPosition(position);
             const range = new monaco.Range(
@@ -311,11 +305,19 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                     range: range,
                 },
                 {
-                    label: 'forced-verb',
-                    kind: monaco.languages.CompletionItemKind.Function,
-                    insertText: '!"${1:verb}"',
+                    label: 'forced',
+                    kind: monaco.languages.CompletionItemKind.Keyword,
+                    insertText: 'forced "${1:name}"',
                     insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                    detail: 'special_verb (forced_verb)',
+                    detail: 'statement word: draw the line from the parent yourself; no condition',
+                    range: range,
+                },
+                {
+                    label: 'forced(calls)',
+                    kind: monaco.languages.CompletionItemKind.Keyword,
+                    insertText: 'forced(${1:calls}) "${2:name}"',
+                    insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+                    detail: 'statement word: a drawn line that states calls (words joined with `and`)',
                     range: range,
                 },
                 {
@@ -487,8 +489,17 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                     ],
                 };
             }
-            if (word.word === '!') {
-                return { contents: [{ value: '**forced_verb**: `!"verb"`' }] };
+            if (word.word === 'forced') {
+                return {
+                    contents: [
+                        { value: '**forced** (statement word)' },
+                        {
+                            value:
+                                '`"p" { forced "x" }` draws a line from p to x, whether or not the index has one: ' +
+                                'no condition on either end. `forced(calls and writes) "x"` says what the line states.',
+                        },
+                    ],
+                };
             }
             return null;
         },
