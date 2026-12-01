@@ -117,3 +117,64 @@ describe('askl language: one expression per kind per statement', () => {
     }
   });
 });
+
+describe('askl language: sources take where and union', () => {
+  const suggestionsFor = (word: string) =>
+    capture().completion!.provideCompletionItems(model(word), position).suggestions;
+  const hoverText = (word: string) =>
+    capture()
+      .hover!.provideHover(model(word), position)
+      ?.contents.map((c) => c.value)
+      .join(' ') ?? '';
+
+  it('highlights `where` and `union` as operators, `all` and `quiet` as words', () => {
+    const { tokenizer } = capture();
+    expect(tokenOf(tokenizer!, 'root', 'where func')).toBe('keyword.operator');
+    expect(tokenOf(tokenizer!, 'root', 'union #y')).toBe('keyword.operator');
+    expect(tokenOf(tokenizer!, 'root', 'all where func')).toBe('keyword');
+    expect(tokenOf(tokenizer!, 'root', 'quiet @k func')).toBe('keyword');
+    // Guarded like the other words: a longer identifier stays an identifier.
+    for (const ident of ['allocate', 'unions', 'whereas', 'quietly']) {
+      expect(String(tokenOf(tokenizer!, 'root', ident))).not.toMatch(/^keyword/);
+    }
+  });
+
+  it('completes `where`, `union`, `all where …` and `quiet`', () => {
+    const byLabel = new Map(suggestionsFor('').map((s) => [s.label, s]));
+    expect(byLabel.get('where')?.insertText).toBe('where ');
+    expect(byLabel.get('where')?.detail).toContain('#x where func');
+    expect(byLabel.get('union')?.insertText).toBe('union ');
+    expect(byLabel.get('union')?.detail).toContain('#x union #y');
+    expect(byLabel.get('all')?.insertText).toBe('all where ${1:func}');
+    expect(byLabel.get('all')?.detail).toContain('top level');
+    expect(byLabel.get('quiet')?.detail).toContain('not drawn');
+  });
+
+  it('offers no top-level `select`, and calls search, loc and use sources', () => {
+    const suggestions = suggestionsFor('');
+    expect(suggestions.some((s) => /\bselect\b/.test(s.insertText))).toBe(false);
+    for (const label of ['search', 'loc', 'use']) {
+      expect(suggestions.find((s) => s.label === label)?.detail).toMatch(/^source/);
+    }
+  });
+
+  it('explains `where`, `union`, `all` and `quiet` on hover', () => {
+    expect(hoverText('where')).toContain('#x where func');
+    expect(hoverText('where')).toContain('(#x union #y) where func');
+    expect(hoverText('union')).toContain('search("a") union search("b")');
+    expect(hoverText('all')).toContain('all where func');
+    expect(hoverText('all')).toContain('top level');
+    expect(hoverText('quiet')).toContain('nothing of it is drawn');
+  });
+
+  it('says on hover that `select` stands inside braces and `all where …` is the top-level form', () => {
+    const text = hoverText('select');
+    expect(text).toContain('inside braces');
+    expect(text).toContain('all where');
+  });
+
+  it('says on hover that a label use is a source', () => {
+    expect(hoverText('#x')).toContain('where');
+    expect(hoverText('or')).toContain('union');
+  });
+});
