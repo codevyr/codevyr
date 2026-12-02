@@ -178,3 +178,40 @@ describe('askl language: sources take where and union', () => {
     expect(hoverText('or')).toContain('union');
   });
 });
+
+describe('askl language: a relationship word says how its statement is reached', () => {
+  const words = ['has', 'refs', 'declares', 'holds', 'calls', 'writes', 'takes', 'reads'];
+  const detailOf = (word: string) =>
+    capture()
+      .completion!.provideCompletionItems(model(word), position)
+      .suggestions.find((s) => s.label === word)?.detail ?? '';
+  const hoverText = (word: string) =>
+    capture()
+      .hover!.provideHover(model(word), position)
+      ?.contents.map((c) => c.value)
+      .join(' ') ?? '';
+
+  it('says in each completion that the word is about the line from the parent', () => {
+    for (const word of words) {
+      expect(detailOf(word), word).toContain('reached from its parent');
+    }
+    expect(detailOf('inherit(relationship)')).toContain('every statement below');
+  });
+
+  it('explains on hover, with both directions and the top-level refusal', () => {
+    for (const word of words) {
+      const said = hoverText(word);
+      expect(said, word).toContain('"vfs_read" { calls func }');
+      expect(said, word).toContain('{ calls "kfree" }');
+      expect(said, word).toContain('top-level');
+    }
+  });
+
+  it('prints no query in the November form', () => {
+    const everything = [
+      ...capture().completion!.provideCompletionItems(model(''), position).suggestions.map((s) => s.detail ?? ''),
+      ...['where', 'or', 'and', 'union', 'all', 'quiet', 'select', 'forced', ...words].map(hoverText),
+    ].join('\n');
+    expect(everything).not.toMatch(/\b(has|refs|declares|holds|calls|writes|takes|reads) \{/);
+  });
+});

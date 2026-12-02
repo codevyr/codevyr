@@ -2,6 +2,9 @@
 // ID: 'askl'
 import * as monaco from 'monaco-editor';
 
+/** The relationship words: each says how its statement is reached from its parent. */
+const RELATIONSHIP_WORDS = ['has', 'refs', 'declares', 'holds', 'calls', 'writes', 'takes', 'reads'];
+
 export function registerAskl(monaco: typeof import('monaco-editor')) {
     const languageId = 'askl';
 
@@ -380,63 +383,63 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                     label: 'has',
                     kind: monaco.languages.CompletionItemKind.Function,
                     insertText: 'has',
-                    detail: 'relationship: contains (`▸`)',
+                    detail: 'relationship: how this statement is reached from its parent: the parent contains it (`▸`)',
                     range: range,
                 },
                 {
                     label: 'refs',
                     kind: monaco.languages.CompletionItemKind.Function,
                     insertText: 'refs',
-                    detail: 'relationship: an ordinary reference (`→`)',
+                    detail: 'relationship: how this statement is reached from its parent: an ordinary reference (`→`)',
                     range: range,
                 },
                 {
                     label: 'declares',
                     kind: monaco.languages.CompletionItemKind.Function,
                     insertText: 'declares',
-                    detail: 'relationship: a macro invocation declared it (`↦`)',
+                    detail: 'relationship: how this statement is reached from its parent: a macro invocation declared it (`↦`)',
                     range: range,
                 },
                 {
                     label: 'holds',
                     kind: monaco.languages.CompletionItemKind.Function,
                     insertText: 'holds',
-                    detail: 'relationship: a slot and what is stored in it (`⇢`)',
+                    detail: 'relationship: how this statement is reached from its parent: a slot holds it (`⇢`)',
                     range: range,
                 },
                 {
                     label: 'calls',
                     kind: monaco.languages.CompletionItemKind.Function,
                     insertText: 'calls',
-                    detail: 'relationship: `refs` narrowed to references that call',
+                    detail: 'relationship: how this statement is reached from its parent: `refs` narrowed to references that call',
                     range: range,
                 },
                 {
                     label: 'writes',
                     kind: monaco.languages.CompletionItemKind.Function,
                     insertText: 'writes',
-                    detail: 'relationship: `refs` narrowed to references that assign',
+                    detail: 'relationship: how this statement is reached from its parent: `refs` narrowed to references that assign',
                     range: range,
                 },
                 {
                     label: 'takes',
                     kind: monaco.languages.CompletionItemKind.Function,
                     insertText: 'takes',
-                    detail: 'relationship: `refs` narrowed to references that take the value or address',
+                    detail: 'relationship: how this statement is reached from its parent: `refs` narrowed to references that take the value or address',
                     range: range,
                 },
                 {
                     label: 'reads',
                     kind: monaco.languages.CompletionItemKind.Function,
                     insertText: 'reads',
-                    detail: 'relationship: `takes`, as it reads for data and fields',
+                    detail: 'relationship: how this statement is reached from its parent: `takes`, as it reads for data and fields',
                     range: range,
                 },
                 {
                     label: 'inherit(relationship)',
                     kind: monaco.languages.CompletionItemKind.Function,
                     insertText: 'inherit(relationship)',
-                    detail: 'verb: carry the relationship of this statement into the scopes below',
+                    detail: 'verb: carry the relationship word of this statement to every statement below it',
                     range: range,
                 },
                 {
@@ -549,8 +552,23 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                             value:
                                 'A source (`#x`, `search(…)`, `loc(…)`, `layer { }`, `all`) is followed by `where` and the ' +
                                 'tests that filter it: `#x where func`, `#x where "a"` (the rows of x named a). The filter ends ' +
-                                'at the first word that is not a test, so `#x where func calls { }` works; a statement with no ' +
+                                'at the first word that is not a test, so `"p" { #x where func calls }` works; a statement with no ' +
                                 'source has no `where`. Where it meets `union`, use parentheses: `(#x union #y) where func`.',
+                        },
+                    ],
+                };
+            }
+            if (RELATIONSHIP_WORDS.includes(word.word)) {
+                return {
+                    contents: [
+                        { value: `**${word.word}** (relationship word)` },
+                        {
+                            value:
+                                'Says how the statement it is written on is reached from its parent, wherever it stands ' +
+                                'among its terms: `"vfs_read" { calls func }` is what vfs_read calls, `{ calls "kfree" }` ' +
+                                'who calls kfree. Each child has its own word (`"a" { calls "b"; has "c" }`); a child ' +
+                                'with none is reached by any of the four. A word on a top-level statement is an error: ' +
+                                'it has no parent. Words join with `or`: `calls or holds`.',
                         },
                     ],
                 };
