@@ -106,7 +106,7 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                 [/(?:or|and|not|union|where)\b/, 'keyword.operator'],
 
                 // Known verb names (without @)
-                [/(?:func|file|mod|dir|type|data|macro|field|method|select|all|quiet|context|unhide|hide|filter|package|project|forced|label|use|has|refs|declares|holds|calls|writes|takes|reads|unnest|any|loc|search|layer|ephemeral_symbol|ephemeral_instance|ephemeral_ref)\b/, {
+                [/(?:func|file|mod|dir|type|data|macro|field|method|select|all|quiet|context|unhide|hide|package|project|forced|label|use|has|refs|declares|holds|calls|writes|takes|reads|unnest|any|loc|search|layer|ephemeral_symbol|ephemeral_instance|ephemeral_ref)\b/, {
                     token: 'keyword', next: '@maybeCall',
                 }],
 
@@ -207,14 +207,6 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
             );
 
             const suggestions: monaco.languages.CompletionItem[] = [
-                {
-                    label: 'filter',
-                    kind: monaco.languages.CompletionItemKind.Function,
-                    insertText: 'filter("${1:pattern}")',
-                    insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                    detail: 'verb',
-                    range: range,
-                },
                 {
                     label: 'package',
                     kind: monaco.languages.CompletionItemKind.Function,
@@ -455,15 +447,15 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                     kind: monaco.languages.CompletionItemKind.Function,
                     insertText: 'unnest',
                     insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                    detail: 'modifier: include transitive children/refs and all containment levels',
+                    detail: 'modifier: a listing shows the folded symbols too (never changes what a relationship means)',
                     range: range,
                 },
                 {
-                    label: 'any',
+                    label: 'any("name")',
                     kind: monaco.languages.CompletionItemKind.Function,
-                    insertText: 'any',
+                    insertText: 'any("${1:name}")',
                     insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                    detail: 'type verb constraining no type: replaces, for its statement, a type a `context` line holds',
+                    detail: 'the name at every type',
                     range: range,
                 },
                 {
@@ -672,7 +664,7 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                         { value: '**select** (inside braces)' },
                         {
                             value:
-                                'Stands inside braces and makes that statement binding: `"foo" { filter("type", "dir") select }`. ' +
+                                'Stands inside braces and makes that statement binding: `"foo" { dir select }`. ' +
                                 'At top level the form is `all where …` (`all where func`).',
                         },
                     ],

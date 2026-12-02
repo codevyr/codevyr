@@ -315,3 +315,41 @@ describe('askl language: what is hidden can be shown again', () => {
     expect(hoverText('any')).toContain('context any(type)');
   });
 });
+
+describe('askl language: `filter` and a bare `any` are gone', () => {
+  const suggestions = () => capture().completion!.provideCompletionItems(model(''), position).suggestions;
+  const hoverText = (word: string) =>
+    capture()
+      .hover!.provideHover(model(word), position)
+      ?.contents.map((c) => c.value)
+      .join(' ') ?? '';
+  const hoverWords = ['or', 'and', 'where', 'union', 'all', 'context', 'hide', 'any', 'unhide', 'quiet', 'select', 'forced'];
+
+  it('does not highlight `filter` as a word', () => {
+    const { tokenizer } = capture();
+    expect(String(tokenOf(tokenizer!, 'root', 'filter("type", "func")'))).not.toMatch(/^keyword/);
+    expect(tokenOf(tokenizer!, 'root', 'any("x")')).toBe('keyword');
+  });
+
+  it('completes neither `filter` nor a bare `any`', () => {
+    for (const s of suggestions()) {
+      expect(s.label, s.label).not.toBe('filter');
+      expect(s.insertText, s.label).not.toContain('filter(');
+      expect(s.insertText, s.label).not.toBe('any');
+    }
+    const byLabel = new Map(suggestions().map((s) => [s.label, s]));
+    expect(byLabel.get('any("name")')?.insertText).toContain('any("');
+  });
+
+  it('explains no removed word, and offers none', () => {
+    expect(hoverText('filter')).toBe('');
+    for (const word of hoverWords) {
+      expect(hoverText(word), word).not.toContain('filter(');
+      expect(hoverText(word), word).not.toMatch(/bare `any`/);
+    }
+    for (const s of suggestions()) {
+      expect(s.detail ?? '', s.label).not.toContain('filter(');
+      expect(s.detail ?? '', s.label).not.toMatch(/bare `any`/);
+    }
+  });
+});
