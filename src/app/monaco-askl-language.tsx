@@ -106,7 +106,7 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                 [/(?:or|and|not|union|where)\b/, 'keyword.operator'],
 
                 // Known verb names (without @)
-                [/(?:func|file|mod|dir|type|data|macro|field|method|select|all|quiet|context|hide|filter|package|project|forced|label|use|has|refs|declares|holds|calls|writes|takes|reads|unnest|any|loc|search|layer|ephemeral_symbol|ephemeral_instance|ephemeral_ref)\b/, {
+                [/(?:func|file|mod|dir|type|data|macro|field|method|select|all|quiet|context|unhide|hide|filter|package|project|forced|label|use|has|refs|declares|holds|calls|writes|takes|reads|unnest|any|loc|search|layer|ephemeral_symbol|ephemeral_instance|ephemeral_ref)\b/, {
                     token: 'keyword', next: '@maybeCall',
                 }],
 
@@ -135,6 +135,9 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                 { include: '@whitespace' },
                 [/(?:and|or|not)\b/, 'keyword.operator'],
                 [/(?:has|refs|declares|holds|calls|writes|takes|reads)\b(?!\s*=)/, 'keyword'],
+                // The kind in `any(type)`: a bare word, never a verb with
+                // its own arguments (`package("x")` inside `hide( … )`).
+                [/(?:type|project|package|relationship)\b(?!\s*[=(])/, 'keyword'],
                 // Named argument: ident = <value>
                 [/@ident(?=\s*=)/, 'variable', '@namedArg'],
                 // Booleans before the generic ident rule, and guarded by \b
@@ -284,7 +287,31 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                     kind: monaco.languages.CompletionItemKind.Function,
                     insertText: 'hide(${1:package("name")})',
                     insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                    detail: 'leave out what it selects: on a statement, there; on a `context` line, in every statement of its block; hidings add up',
+                    detail: 'leave out what it selects, before anything is selected: on a statement, there; on a `context` line, in every statement of its block; hidings add up',
+                    range: range,
+                },
+                {
+                    label: 'unhide',
+                    kind: monaco.languages.CompletionItemKind.Keyword,
+                    insertText: 'unhide',
+                    insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+                    detail: 'show again everything hidden farther out: on a statement, for it alone (`"Sprintf" unhide`); on a `context` line, for its block',
+                    range: range,
+                },
+                {
+                    label: 'unhide( … )',
+                    kind: monaco.languages.CompletionItemKind.Function,
+                    insertText: 'unhide(${1:package("name")})',
+                    insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+                    detail: 'show again what it selects of what is hidden farther out; never selects',
+                    range: range,
+                },
+                {
+                    label: 'any(kind)',
+                    kind: monaco.languages.CompletionItemKind.Function,
+                    insertText: 'any(${1|type,project,package,relationship|})',
+                    insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+                    detail: 'cancel the setting of a kind that a `context` line holds: on a `context` line for its block, on a statement for it alone',
                     range: range,
                 },
                 {
@@ -590,7 +617,39 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                                 'Leaves out what its tests select: on a statement, for that statement only ' +
                                 '(`"main" hide(package("fmt"))`); on a `context` line, for every statement of its ' +
                                 'block (`context hide(package("fmt") or package("k8s.io/klog"))`). Hidings add up; ' +
-                                'a second `hide` never replaces the first.',
+                                'a second `hide` never replaces the first. Hiding comes before selecting: what is ' +
+                                'hidden is not found, even by its name; `unhide` shows it again.',
+                        },
+                    ],
+                };
+            }
+            if (word.word === 'any') {
+                return {
+                    contents: [
+                        { value: '**any**' },
+                        {
+                            value:
+                                'With a name, that name at every type: `any("ioctl")`. With a kind, the setting of ' +
+                                'that kind cancelled: `context any(type)` gives a block every type again, ' +
+                                '`any(project)`, `any(package)`, `any(relationship)` likewise; on a statement, for ' +
+                                'that statement only.',
+                        },
+                    ],
+                };
+            }
+            if (word.word === 'unhide') {
+                return {
+                    contents: [
+                        { value: '**unhide**' },
+                        {
+                            value:
+                                'Shows again what its tests select of what is hidden farther out (by set: ' +
+                                '`context unhide(package("k8s.io/klog"))` under a hidden `package("k8s.io")`); a ' +
+                                'bare `unhide` shows everything again. On a statement, for that statement only ' +
+                                '(`"Sprintf" unhide` finds a hidden Sprintf); on a `context` line, for every ' +
+                                'statement of its block. Depth is the only order: a `hide` nearer in hides again. ' +
+                                'It never selects, and a `context unhide` at the top level is an error: nothing ' +
+                                'is hidden outside the query.',
                         },
                     ],
                 };
