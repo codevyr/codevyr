@@ -247,9 +247,15 @@ export function buildPreservedPositionsMap(
 
 
 /**
- * Merge nodes with the same label at the same effective nesting depth.
- * Two nodes merge when they share the same label AND the same effective parent
- * (the has_edge parent if it exists in the node set, otherwise null/root).
+ * Merge nodes with the same label in the same place.
+ *
+ * Two nodes merge when they share the same label AND the same effective
+ * parent AFTER MERGING (the has_edge parent if it exists in the node set,
+ * otherwise the root). So the rule is applied from the roots down: two
+ * parents that merge are one place, and their same-name children merge in
+ * it, and so on below them. Compared before merging, such children had two
+ * different parents and stayed apart: a struct seen by two projects was one
+ * box that held each of its fields twice.
  */
 export function mergeSameNameNodes(graph: Graph): Graph {
     const { childToParent } = buildHierarchy(graph.has_edges, graph.nodes);
@@ -260,15 +266,43 @@ export function mergeSameNameNodes(graph: Graph): Graph {
         return parent && graph.nodes.has(parent) ? parent : null;
     }
 
-    // Group nodes by (label, effectiveParent)
-    const groups = new Map<string, string[]>();
-    graph.nodes.forEach((node, nodeId) => {
-        const ep = effectiveParent(nodeId);
-        const key = `${node.label}\0${ep ?? ''}`;
-        let arr = groups.get(key);
-        if (!arr) { arr = []; groups.set(key, arr); }
-        arr.push(nodeId);
+    // Nodes by depth, roots first: a node's place is known once its
+    // parent's group is. `buildHierarchy` leaves no cycle to walk into.
+    const depthOf = new Map<string, number>();
+    function depth(nodeId: string): number {
+        const known = depthOf.get(nodeId);
+        if (known !== undefined) return known;
+        const parent = effectiveParent(nodeId);
+        const d = parent === null ? 0 : depth(parent) + 1;
+        depthOf.set(nodeId, d);
+        return d;
+    }
+    const levels: string[][] = [];
+    graph.nodes.forEach((_node, nodeId) => {
+        const d = depth(nodeId);
+        (levels[d] ??= []).push(nodeId);
     });
+
+    // Group nodes by (label, the canonical id of the parent's group).
+    // Canonical = first ID lexicographically.
+    const groups = new Map<string, string[]>();
+    const canonicalOf = new Map<string, string>();
+    for (const level of levels) {
+        if (!level) continue;
+        const atThisLevel: string[][] = [];
+        for (const nodeId of level) {
+            const ep = effectiveParent(nodeId);
+            const place = ep === null ? '' : canonicalOf.get(ep)!;
+            const key = `${graph.nodes.get(nodeId)!.label}\0${place}`;
+            let arr = groups.get(key);
+            if (!arr) { arr = []; groups.set(key, arr); atThisLevel.push(arr); }
+            arr.push(nodeId);
+        }
+        for (const ids of atThisLevel) {
+            ids.sort();
+            for (const id of ids) canonicalOf.set(id, ids[0]);
+        }
+    }
 
     // Fast path: no group has >1 node
     let needsMerge = false;
@@ -286,9 +320,7 @@ export function mergeSameNameNodes(graph: Graph): Graph {
             newNodes.set(ids[0], graph.nodes.get(ids[0])!);
             return;
         }
-        // Canonical = first ID lexicographically
-        ids.sort();
-        const canonicalId = ids[0];
+        const canonicalId = ids[0]; // sorted above
         // Merging is a pure skeleton operation: union the symbols, sum the
         // counts, OR the container flag. No instances are involved.
         const mergedSymbolIds: string[] = [];

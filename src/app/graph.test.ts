@@ -729,6 +729,74 @@ describe('mergeSameNameNodes', () => {
     expect(result.nodes.size).toBe(4);
   });
 
+  // The report: a struct two projects both see (`drm_gem_object_funcs`, in
+  // the kernel and in the headers another project was built against) is one
+  // box after merging, and its field `unpin` stood in it twice, once per
+  // symbol: the fields had different parents BEFORE the merge, so they were
+  // not merged, though they have one parent after it.
+  it('merges same-name children of parents that merge, all the way down', () => {
+    const graph = mergeGraph({
+      nodes: new Map([
+        ['K', labeled('K', 'drm_gem_object_funcs', { symbolIds: ['k'] })],
+        ['H', labeled('H', 'drm_gem_object_funcs', { symbolIds: ['h'] })],
+        ['Ku', labeled('Ku', 'drm_gem_object_funcs.unpin', { symbolIds: ['ku'], instanceCount: 1 })],
+        ['Hu', labeled('Hu', 'drm_gem_object_funcs.unpin', { symbolIds: ['hu'], instanceCount: 1 })],
+        ['Kp', labeled('Kp', 'drm_gem_object_funcs.pin', { symbolIds: ['kp'] })],
+        ['Kx', labeled('Kx', 'arg', { symbolIds: ['kx'] })],
+        ['Hx', labeled('Hx', 'arg', { symbolIds: ['hx'] })],
+        ['F', labeled('F', 'caller')],
+      ]),
+      has_edges: [
+        makeHasEdge('K', 'Ku'),
+        makeHasEdge('H', 'Hu'),
+        makeHasEdge('K', 'Kp'),
+        makeHasEdge('Ku', 'Kx'),
+        makeHasEdge('Hu', 'Hx'),
+      ],
+      edges: new Map([
+        ['F-Ku', [makeEdge('F', 'Ku')]],
+        ['F-Hu', [makeEdge('F', 'Hu')]],
+      ]),
+    });
+    const result = mergeSameNameNodes(graph);
+    // One struct, one `unpin` in it, one `arg` below that; `pin` and the
+    // caller are as they were.
+    expect(Array.from(result.nodes.keys()).sort()).toEqual(['F', 'H', 'Hu', 'Hx', 'Kp']);
+    expect(result.nodes.get('H')!.symbol_ids).toEqual(['h', 'k']);
+    expect(result.nodes.get('Hu')!.symbol_ids).toEqual(['hu', 'ku']);
+    expect(result.nodes.get('Hu')!.instance_count).toBe(2);
+    expect(result.nodes.get('Hx')!.symbol_ids).toEqual(['hx', 'kx']);
+    expect(result.has_edges.map((he) => `${he.parent}>${he.child}`).sort()).toEqual([
+      'H>Hu',
+      'H>Kp',
+      'Hu>Hx',
+    ]);
+    // Both references now point at the one field.
+    const edges = Array.from(result.edges.values()).flat();
+    expect(edges.length).toBe(2);
+    expect(edges.every((e) => e.from === 'F' && e.to === 'Hu')).toBe(true);
+  });
+
+  it('keeps same-name children apart when their parents stay apart', () => {
+    const graph = mergeGraph({
+      nodes: new Map([
+        ['P1', labeled('P1', 'a.c')],
+        ['P2', labeled('P2', 'b.c')],
+        ['A', labeled('A', 'init')],
+        ['B', labeled('B', 'init')],
+        ['Ax', labeled('Ax', 'x')],
+        ['Bx', labeled('Bx', 'x')],
+      ]),
+      has_edges: [
+        makeHasEdge('P1', 'A'),
+        makeHasEdge('P2', 'B'),
+        makeHasEdge('A', 'Ax'),
+        makeHasEdge('B', 'Bx'),
+      ],
+    });
+    expect(mergeSameNameNodes(graph)).toBe(graph);
+  });
+
   it('remaps ref edges after merge', () => {
     const graph = mergeGraph({
       nodes: new Map([
