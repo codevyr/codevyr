@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { LuArrowUpRight, LuChevronDown, LuChevronRight, LuCopy, LuFocus, LuFolderOpen } from 'react-icons/lu';
 import { CodeFocus } from './code_viewer';
 import { Edge, SymbolInstance, QueryStatement, Node, Graph, isDirectoryInstance, isSelfReference } from './graph';
@@ -23,6 +23,7 @@ import {
   instanceRowToSymbolInstance,
   overlayObjects,
 } from './lib/references';
+import { pageNodeInstances, symbolsNotYetListed } from './lib/node_instances';
 
 type SymbolInstanceSortInfo = {
   path: string;
@@ -397,27 +398,41 @@ export function NodeHover({
   // directory node's list render empty: every shipped instance was filtered
   // out as a "directory instance" and the fetched pages were deduped away.
   // Now the hover simply renders what the endpoint returns.
-  const symbolIds = node.symbol_ids;
+  // By value, not by identity: merging builds a merged node's array anew
+  // each time the graph is re-derived (registering an object below does
+  // that), and a new array must not read as a new list to fetch.
+  const symbolIdsKey = JSON.stringify(node.symbol_ids);
+  const symbolIds = useMemo(() => JSON.parse(symbolIdsKey) as string[], [symbolIdsKey]);
   const parentSymbol = node.parent_symbol;
-  // One symbol per node normally; a merged node pages its first symbol and
-  // offers the rest through "Load more".
+  // One symbol per node normally; a node merged by name covers several, and
+  // its list is the lists of all of them under one cursor
+  // (`pageNodeInstances`). It used to be the first symbol's list alone, so a
+  // name declared in one project's headers and defined in another showed the
+  // declaration and nothing to load.
   const fetchPage = useCallback(
     async (after: string | null): Promise<PagedResult<SymbolInstancePageRowJson>> => {
-      const response = await fetchSymbolInstances(symbolIds[0], after, undefined, parentSymbol);
-      if (!response.ok) {
-        throw new Error(`instances request failed (${response.status})`);
-      }
-      const data: SymbolInstancesResponse = await response.json();
-      for (const row of data.rows) {
+      const page = await pageNodeInstances(symbolIds, after, async (symbolId, symbolAfter) => {
+        const response = await fetchSymbolInstances(symbolId, symbolAfter, undefined, parentSymbol);
+        if (!response.ok) {
+          throw new Error(`instances request failed (${response.status})`);
+        }
+        const data: SymbolInstancesResponse = await response.json();
+        return {
+          rows: data.rows,
+          next: data.next === null || data.next === undefined ? null : String(data.next),
+          total: data.total,
+        };
+      });
+      for (const row of page.rows) {
         ensureFileContent(row.object_id);
         registerObject?.(row.object_id, row.path, row.project_id);
       }
-      return { rows: data.rows, next: typeof data.next === 'string' ? data.next : null, total: data.total };
+      return page;
     },
     [symbolIds, parentSymbol, ensureFileContent, registerObject],
   );
   const { rows, next, total, error, loading, loadMore } = usePagedList(
-    `${symbolIds[0]}\u0000${parentSymbol ?? ''}`,
+    `${symbolIdsKey}\u0000${parentSymbol ?? ''}`,
     fetchPage,
   );
 
@@ -501,7 +516,7 @@ export function NodeHover({
               <span>
                 {loading && rows.length === 0
                   ? 'Loading instances…'
-                  : formatMoreInstancesLabel(rows.length, total ?? rows.length)}
+                  : formatMoreInstancesLabel(rows.length, total ?? rows.length, symbolsNotYetListed(symbolIds, next))}
               </span>
               {next && (
                 <button

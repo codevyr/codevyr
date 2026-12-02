@@ -19,6 +19,16 @@ describe('formatMoreInstancesLabel', () => {
   it('renders the shown/total ratio with an exact total', () => {
     expect(formatMoreInstancesLabel(25, 931)).toBe('More instances (25 of 931 shown)');
   });
+
+  it('says how many symbols of a merged node are not listed yet, instead of a total', () => {
+    expect(formatMoreInstancesLabel(5, 5, 0)).toBe('More instances (5 of 5 shown)');
+    expect(formatMoreInstancesLabel(1, 2, 1)).toBe(
+      'More instances (1 shown, 1 more symbol of this name not listed yet)',
+    );
+    expect(formatMoreInstancesLabel(8, 8, 3)).toBe(
+      'More instances (8 shown, 3 more symbols of this name not listed yet)',
+    );
+  });
 });
 
 import { instanceRowToSymbolInstance, overlayObjects } from './references';
