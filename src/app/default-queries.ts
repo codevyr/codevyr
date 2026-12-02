@@ -8,8 +8,11 @@ export const DEFAULT_QUERY = `context hide(
 )
 
 /*
- * A context line holds for every statement of the query, wherever it stands.
- * Each statement below names its own project.
+ * A context line holds for every statement of its block, wherever it stands:
+ * at the top level the whole query, in braces the statements of the braces.
+ * A word on a statement acts on that statement only, so each statement below
+ * names its own project, and a context line in its braces holds the project
+ * for everything below it.
  *
  * The first query requests:
  *   1. A function called "main"
@@ -20,10 +23,12 @@ export const DEFAULT_QUERY = `context hide(
  */
 
 project("kubernetes") "main" {
+    context project("kubernetes")
     "cli.Run" {}
 }
 
 project("kueue") "main" {
+    context project("kueue")
     "NewTokenBucketRateLimiter"
 }
 

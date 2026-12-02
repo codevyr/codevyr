@@ -458,7 +458,7 @@ const unsplitFlatResponse = {
   warnings: [],
 };
 
-// Directory gains a new child (simulates removing an ignore line).
+// Directory gains a new child (simulates removing a hide line).
 // host→{pci_file} and pci_file→{func_B}, plus standalone D.
 // Then pci_file gains a new child func_X.
 const dirWithTwoChildren = {
@@ -495,7 +495,7 @@ const dirWithTwoChildren = {
   warnings: [],
 };
 
-// pci_file gains a new child func_X (simulates removing ignore that suppressed func_X).
+// pci_file gains a new child func_X (simulates removing a hide that suppressed func_X).
 const dirWithNewChild = {
   nodes: [
     ...dirWithTwoChildren.nodes,

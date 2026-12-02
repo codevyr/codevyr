@@ -195,7 +195,7 @@ describe('askl language: a relationship word says how its statement is reached',
     for (const word of words) {
       expect(detailOf(word), word).toContain('reached from its parent');
     }
-    expect(detailOf('inherit(relationship)')).toContain('every statement below');
+
   });
 
   it('explains on hover, with both directions and the top-level refusal', () => {
@@ -216,7 +216,7 @@ describe('askl language: a relationship word says how its statement is reached',
   });
 });
 
-describe('askl language: a context line holds for the whole query', () => {
+describe('askl language: a context line holds for its block', () => {
   const suggestionsFor = (word: string) =>
     capture().completion!.provideCompletionItems(model(word), position).suggestions;
   const hoverText = (word: string) =>
@@ -236,16 +236,42 @@ describe('askl language: a context line holds for the whole query', () => {
 
   it('completes `context` and `hide( … )`, and offers no `preamble`', () => {
     const byLabel = new Map(suggestionsFor('').map((s) => [s.label, s]));
-    expect(byLabel.get('context')?.detail).toContain('every statement of the query');
+    expect(byLabel.get('context')?.detail).toContain('every statement of its block');
     expect(byLabel.get('hide')?.insertText).toContain('hide(');
     expect(byLabel.get('hide')?.detail).toContain('context');
     expect(suggestionsFor('').some((s) => /preamble/.test(`${s.label} ${s.insertText} ${s.detail}`))).toBe(false);
   });
 
   it('explains `context` and `hide` on hover', () => {
-    expect(hoverText('context')).toContain('every statement of the query');
+    expect(hoverText('context')).toContain('every statement of its block');
+    expect(hoverText('context')).toContain('"main" { context calls; { } }');
+    expect(hoverText('hide')).toContain('for that statement only');
     expect(hoverText('context')).toContain('context project("kueue") hide(package("fmt"))');
     expect(hoverText('hide')).toContain('context hide(');
     expect(hoverText('preamble')).toBe('');
+  });
+});
+
+describe('askl language: nothing carries by itself', () => {
+  const suggestions = () => capture().completion!.provideCompletionItems(model(''), position).suggestions;
+  const hoverText = (word: string) =>
+    capture()
+      .hover!.provideHover(model(word), position)
+      ?.contents.map((c) => c.value)
+      .join(' ') ?? '';
+
+  it('highlights no `inherit` and no `ignore` as words', () => {
+    const { tokenizer } = capture();
+    for (const ident of ['inherit', 'ignore']) {
+      expect(String(tokenOf(tokenizer!, 'root', ident)), ident).not.toMatch(/^keyword/);
+    }
+  });
+
+  it('offers no `inherit`, no `ignore` and no `@@` label', () => {
+    const offered = suggestions().map((s) => `${s.label} ${s.insertText} ${s.detail ?? ''}`).join('\n');
+    expect(offered).not.toMatch(/inherit/);
+    expect(offered).not.toMatch(/\bignore\b/);
+    expect(offered).not.toMatch(/@@/);
+    expect(hoverText('@@x')).not.toMatch(/inherit/);
   });
 });
