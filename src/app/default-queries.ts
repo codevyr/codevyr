@@ -1,24 +1,17 @@
 // Default queries for the application
 
-export const DEFAULT_QUERY = `preamble {
-    ignore(package="builtin")
-    ignore(package="fmt")
-    ignore(package="context")
-    ignore(package="os")
-    ignore(package="log")
-    ignore(package="runtime")
-    ignore(package="internal")
-    ignore(package="ioutil")
-    ignore(package="golang")
-    ignore(package="k8s.io/klog")
-}
-
-preamble { /* Preamble applies the following verbs globally. */
-    project("kubernetes")
-}
+export const DEFAULT_QUERY = `context hide(
+    package("builtin") or package("fmt") or package("context") or
+    package("os") or package("log") or package("runtime") or
+    package("internal") or package("ioutil") or package("golang") or
+    package("k8s.io/klog")
+)
 
 /*
- * Below is a simple query that requests:
+ * A context line holds for every statement of the query, wherever it stands.
+ * Each statement below names its own project.
+ *
+ * The first query requests:
  *   1. A function called "main"
  *   2. A function called "Run", which is a member of the "cli" module
  *   3. All functions called by "Run"
@@ -26,14 +19,11 @@ preamble { /* Preamble applies the following verbs globally. */
  * Press Ctrl+Enter to execute the query.
  */
 
-"main" {
+project("kubernetes") "main" {
     "cli.Run" {}
 }
 
-preamble { /* Another preamble overwrites the previous preamble. */
-    project("kueue")
-}
-"main" {
+project("kueue") "main" {
     "NewTokenBucketRateLimiter"
 }
 
