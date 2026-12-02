@@ -40,7 +40,7 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                 end: /^\s*\}\s*$/,
             },
         },
-        wordPattern: /(-?\d*\.\d\w*)|(@@?[A-Za-z_]\w*)|(\#[A-Za-z_]\w*)|([^\`~!@#\$%\^&*\(\)\-=\+\[\{\]\}\\\|;:'",\.<>\/?\s]+)/g,
+        wordPattern: /(-?\d*\.\d\w*)|(@[A-Za-z_]\w*)|(\#[A-Za-z_]\w*)|([^\`~!@#\$%\^&*\(\)\-=\+\[\{\]\}\\\|;:'",\.<>\/?\s]+)/g,
     });
 
     // 3) Monarch tokenizer
@@ -93,9 +93,6 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                 // Plain filter / quoted_string: "..."
                 [/\"/, { token: 'string.quote', bracket: '@open', next: '@string' }],
 
-                // Inherit label shortcut: @@ident
-                [/@@[a-zA-Z_]\w*/, { token: 'keyword', next: '@maybeCall' }],
-
                 // Label shortcut: @ident
                 [/@[a-zA-Z_]\w*/, { token: 'keyword', next: '@maybeCall' }],
 
@@ -109,7 +106,7 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                 [/(?:or|and|not|union|where)\b/, 'keyword.operator'],
 
                 // Known verb names (without @)
-                [/(?:func|file|mod|dir|type|data|macro|field|method|select|all|quiet|context|hide|filter|ignore|package|project|forced|label|use|has|refs|declares|holds|calls|writes|takes|reads|inherit|unnest|any|loc|search|layer|ephemeral_symbol|ephemeral_instance|ephemeral_ref)\b/, {
+                [/(?:func|file|mod|dir|type|data|macro|field|method|select|all|quiet|context|hide|filter|package|project|forced|label|use|has|refs|declares|holds|calls|writes|takes|reads|unnest|any|loc|search|layer|ephemeral_symbol|ephemeral_instance|ephemeral_ref)\b/, {
                     token: 'keyword', next: '@maybeCall',
                 }],
 
@@ -133,12 +130,11 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
             ],
 
             // Inside ( ... ) for verb_arguments (positional, named, or both),
-            // and the bare words of `forced(calls and writes)` and
-            // `inherit(type)`
+            // and the bare words of `forced(calls and writes)`
             inCall: [
                 { include: '@whitespace' },
                 [/(?:and|or|not)\b/, 'keyword.operator'],
-                [/(?:has|refs|declares|holds|calls|writes|takes|reads|relationship|type)\b(?!\s*=)/, 'keyword'],
+                [/(?:has|refs|declares|holds|calls|writes|takes|reads)\b(?!\s*=)/, 'keyword'],
                 // Named argument: ident = <value>
                 [/@ident(?=\s*=)/, 'variable', '@namedArg'],
                 // Booleans before the generic ident rule, and guarded by \b
@@ -217,14 +213,6 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                     range: range,
                 },
                 {
-                    label: 'ignore',
-                    kind: monaco.languages.CompletionItemKind.Function,
-                    insertText: 'ignore("${1:pattern}")',
-                    insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                    detail: 'verb (alias: `not "pattern"`)',
-                    range: range,
-                },
-                {
                     label: 'package',
                     kind: monaco.languages.CompletionItemKind.Function,
                     insertText: 'package("${1:path}")',
@@ -288,7 +276,7 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                     kind: monaco.languages.CompletionItemKind.Keyword,
                     insertText: 'context ${1:project("name")}',
                     insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                    detail: 'a top-level line whose words hold for every statement of the query, wherever it stands',
+                    detail: 'a line whose words hold for every statement of its block (at the top level, the whole query), wherever it stands',
                     range: range,
                 },
                 {
@@ -296,7 +284,7 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                     kind: monaco.languages.CompletionItemKind.Function,
                     insertText: 'hide(${1:package("name")})',
                     insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                    detail: 'on a `context` line: leave out what it selects, in every statement; hidings add up',
+                    detail: 'leave out what it selects: on a statement, there; on a `context` line, in every statement of its block; hidings add up',
                     range: range,
                 },
                 {
@@ -329,14 +317,6 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                     insertText: '@${1:name}',
                     insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
                     detail: 'shortcut for label("name")',
-                    range: range,
-                },
-                {
-                    label: '@@name — inherit label shortcut',
-                    kind: monaco.languages.CompletionItemKind.Keyword,
-                    insertText: '@@${1:name}',
-                    insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                    detail: 'shortcut for label("name", inherit=true)',
                     range: range,
                 },
                 {
@@ -444,20 +424,6 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                     range: range,
                 },
                 {
-                    label: 'inherit(relationship)',
-                    kind: monaco.languages.CompletionItemKind.Function,
-                    insertText: 'inherit(relationship)',
-                    detail: 'verb: carry the relationship word of this statement to every statement below it',
-                    range: range,
-                },
-                {
-                    label: 'inherit(type)',
-                    kind: monaco.languages.CompletionItemKind.Function,
-                    insertText: 'inherit(type)',
-                    detail: 'verb: carry the type of this statement into the scopes below',
-                    range: range,
-                },
-                {
                     label: 'unnest',
                     kind: monaco.languages.CompletionItemKind.Function,
                     insertText: 'unnest',
@@ -470,7 +436,7 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                     kind: monaco.languages.CompletionItemKind.Function,
                     insertText: 'any',
                     insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                    detail: 'type verb constraining no type: replaces an inherited type filter',
+                    detail: 'type verb constraining no type: replaces, for its statement, a type a `context` line holds',
                     range: range,
                 },
                 {
@@ -508,14 +474,6 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
         provideHover: (model, position) => {
             const word = model.getWordAtPosition(position);
             if (!word) return null;
-            if (word.word.startsWith('@@')) {
-                return {
-                    contents: [
-                        { value: '**inherit label shortcut**' },
-                        { value: '`@@name` is shorthand for `label("name", inherit=true)`' },
-                    ],
-                };
-            }
             if (word.word.startsWith('@')) {
                 return {
                     contents: [
@@ -608,14 +566,17 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
             if (word.word === 'context') {
                 return {
                     contents: [
-                        { value: '**context** (a top-level line)' },
+                        { value: '**context** (a line of its own)' },
                         {
                             value:
-                                'Its words hold for every statement of the query, at every depth, wherever the line ' +
-                                'stands: `context project("kueue") hide(package("fmt"))`. One setting of each kind ' +
-                                '(type, project, package, relationship, limit): two lines of one kind are an error, ' +
-                                '`project("a") or project("b")` is one setting. A statement\'s own word replaces the ' +
-                                'setting for itself. No names, sources, labels, braces or `not` on the line.',
+                                'Its words hold for every statement of its block, at every depth, wherever the line ' +
+                                'stands: at the top level the whole query, in braces the statements of the braces ' +
+                                'and not their owner: `context project("kueue") hide(package("fmt"))`, ' +
+                                '`"main" { context calls; { } }`. One setting of each kind (type, project, package, ' +
+                                'relationship, limit): two lines of one kind in one block are an error, ' +
+                                '`project("a") or project("b")` is one setting. A nearer line, or a statement\'s own ' +
+                                'word, replaces a farther one of its kind. No names, sources, labels, braces or `not` ' +
+                                'on the line.',
                         },
                     ],
                 };
@@ -623,12 +584,13 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
             if (word.word === 'hide') {
                 return {
                     contents: [
-                        { value: '**hide** (on a `context` line)' },
+                        { value: '**hide**' },
                         {
                             value:
-                                'Leaves out what its tests select, in every statement of the query: ' +
-                                '`context hide(package("fmt") or package("k8s.io/klog"))`. Hidings add up; a second ' +
-                                '`hide` never replaces the first.',
+                                'Leaves out what its tests select: on a statement, for that statement only ' +
+                                '(`"main" hide(package("fmt"))`); on a `context` line, for every statement of its ' +
+                                'block (`context hide(package("fmt") or package("k8s.io/klog"))`). Hidings add up; ' +
+                                'a second `hide` never replaces the first.',
                         },
                     ],
                 };
