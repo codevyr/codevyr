@@ -294,7 +294,7 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                     kind: monaco.languages.CompletionItemKind.Keyword,
                     insertText: 'unhide',
                     insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                    detail: 'show again everything hidden farther out: on a statement, for it alone (`"Sprintf" unhide`); on a `context` line, for its block',
+                    detail: 'show again everything hidden before it: on a statement, for it alone (`"Sprintf" unhide`); on a `context` line, for its block',
                     range: range,
                 },
                 {
@@ -302,7 +302,7 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                     kind: monaco.languages.CompletionItemKind.Function,
                     insertText: 'unhide(${1:package("name")})',
                     insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                    detail: 'show again what it selects of what is hidden farther out; never selects',
+                    detail: 'show again what it selects of what is hidden before it; the last hiding word that covers a symbol decides; never selects',
                     range: range,
                 },
                 {
@@ -358,7 +358,7 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                     kind: monaco.languages.CompletionItemKind.Keyword,
                     insertText: 'forced "${1:name}"',
                     insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                    detail: 'statement word: draw the line from the parent yourself; no condition',
+                    detail: 'statement word: draw the line from the parent yourself; no condition, and no relationship word beside it (say what the line states in `forced( … )`)',
                     range: range,
                 },
                 {
@@ -454,7 +454,7 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                     kind: monaco.languages.CompletionItemKind.Function,
                     insertText: 'unnest',
                     insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                    detail: 'modifier: a listing shows the folded symbols too (never changes what a relationship means)',
+                    detail: 'modifier: folded symbols take part in a statement that names nothing, a listing or one between two names (never changes what a relationship means)',
                     range: range,
                 },
                 {
@@ -642,13 +642,15 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                         { value: '**unhide**' },
                         {
                             value:
-                                'Shows again what its tests select of what is hidden farther out (by set: ' +
+                                'Shows again what its tests select of what is hidden before it (by set: ' +
                                 '`context unhide(package("k8s.io/klog"))` under a hidden `package("k8s.io")`); a ' +
                                 'bare `unhide` shows everything again. On a statement, for that statement only ' +
                                 '(`"Sprintf" unhide` finds a hidden Sprintf); on a `context` line, for every ' +
-                                'statement of its block. Depth is the only order: a `hide` nearer in hides again. ' +
-                                'It never selects, and a `context unhide` at the top level is an error: nothing ' +
-                                'is hidden outside the query.',
+                                'statement of its block. Hiding words apply in order, and the last one that covers ' +
+                                'a symbol decides: farther-out blocks first, then the lines of a block as written, ' +
+                                'then the statement\'s own words. `context hide(package("os")) unhide(package("os"))` ' +
+                                'shows os; `context unhide(package("os")) hide(package("os"))` hides it. It never ' +
+                                'selects; with nothing hidden before it, it gets a notice.',
                         },
                     ],
                 };
@@ -687,7 +689,9 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                         {
                             value:
                                 '`"p" { forced "x" }` draws a line from p to x, whether or not the index has one: ' +
-                                'no condition on either end. `forced(calls and writes) "x"` says what the line states.',
+                                'no condition on either end. `forced(calls and writes) "x"` says what the line states. ' +
+                                'A relationship word beside it is refused (`calls forced "x"`: write ' +
+                                '`forced(calls) "x"`), and a `context` relationship of the block does not reach it.',
                         },
                     ],
                 };
