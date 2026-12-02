@@ -14,7 +14,14 @@ export function formatMoreReferencesLabel(count: number | null, countCapped: boo
  * Label for the fetch-more instances section — the total is EXACT (a
  * per-symbol instance count is bounded by the symbol's own size).
  */
-export function formatMoreInstancesLabel(shown: number, total: number): string {
+export function formatMoreInstancesLabel(shown: number, total: number, symbolsNotListed = 0): string {
+  // A node merged by name lists its symbols one after another; the count of
+  // the ones not reached yet is not known, so the label says how many there
+  // are instead of a total that would be too small.
+  if (symbolsNotListed > 0) {
+    const symbols = symbolsNotListed === 1 ? '1 more symbol' : `${symbolsNotListed} more symbols`;
+    return `More instances (${shown} shown, ${symbols} of this name not listed yet)`;
+  }
   return `More instances (${shown} of ${total} shown)`;
 }
 
