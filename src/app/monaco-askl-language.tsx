@@ -109,7 +109,7 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                 [/(?:or|and|not|union|where)\b/, 'keyword.operator'],
 
                 // Known verb names (without @)
-                [/(?:func|file|mod|dir|type|data|macro|field|method|select|all|quiet|filter|ignore|package|project|forced|label|use|preamble|has|refs|declares|holds|calls|writes|takes|reads|inherit|unnest|any|loc|search|layer|ephemeral_symbol|ephemeral_instance|ephemeral_ref)\b/, {
+                [/(?:func|file|mod|dir|type|data|macro|field|method|select|all|quiet|context|hide|filter|ignore|package|project|forced|label|use|has|refs|declares|holds|calls|writes|takes|reads|inherit|unnest|any|loc|search|layer|ephemeral_symbol|ephemeral_instance|ephemeral_ref)\b/, {
                     token: 'keyword', next: '@maybeCall',
                 }],
 
@@ -284,11 +284,19 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                     range: range,
                 },
                 {
-                    label: 'preamble',
-                    kind: monaco.languages.CompletionItemKind.Function,
-                    insertText: 'preamble',
+                    label: 'context',
+                    kind: monaco.languages.CompletionItemKind.Keyword,
+                    insertText: 'context ${1:project("name")}',
                     insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                    detail: 'verb',
+                    detail: 'a top-level line whose words hold for every statement of the query, wherever it stands',
+                    range: range,
+                },
+                {
+                    label: 'hide',
+                    kind: monaco.languages.CompletionItemKind.Function,
+                    insertText: 'hide(${1:package("name")})',
+                    insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+                    detail: 'on a `context` line: leave out what it selects, in every statement; hidings add up',
                     range: range,
                 },
                 {
@@ -593,6 +601,34 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                             value:
                                 'The whole index, at top level only, filtered with `where`: `all where func` is every ' +
                                 'function (budget-bounded). A statement in braces writes its tests alone: `"p" { func }`.',
+                        },
+                    ],
+                };
+            }
+            if (word.word === 'context') {
+                return {
+                    contents: [
+                        { value: '**context** (a top-level line)' },
+                        {
+                            value:
+                                'Its words hold for every statement of the query, at every depth, wherever the line ' +
+                                'stands: `context project("kueue") hide(package("fmt"))`. One setting of each kind ' +
+                                '(type, project, package, relationship, limit): two lines of one kind are an error, ' +
+                                '`project("a") or project("b")` is one setting. A statement\'s own word replaces the ' +
+                                'setting for itself. No names, sources, labels, braces or `not` on the line.',
+                        },
+                    ],
+                };
+            }
+            if (word.word === 'hide') {
+                return {
+                    contents: [
+                        { value: '**hide** (on a `context` line)' },
+                        {
+                            value:
+                                'Leaves out what its tests select, in every statement of the query: ' +
+                                '`context hide(package("fmt") or package("k8s.io/klog"))`. Hidings add up; a second ' +
+                                '`hide` never replaces the first.',
                         },
                     ],
                 };

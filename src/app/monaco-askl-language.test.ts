@@ -215,3 +215,37 @@ describe('askl language: a relationship word says how its statement is reached',
     expect(everything).not.toMatch(/\b(has|refs|declares|holds|calls|writes|takes|reads) \{/);
   });
 });
+
+describe('askl language: a context line holds for the whole query', () => {
+  const suggestionsFor = (word: string) =>
+    capture().completion!.provideCompletionItems(model(word), position).suggestions;
+  const hoverText = (word: string) =>
+    capture()
+      .hover!.provideHover(model(word), position)
+      ?.contents.map((c) => c.value)
+      .join(' ') ?? '';
+
+  it('highlights `context` and `hide` as words, and `preamble` as none', () => {
+    const { tokenizer } = capture();
+    expect(tokenOf(tokenizer!, 'root', 'context project("kueue")')).toBe('keyword');
+    expect(tokenOf(tokenizer!, 'root', 'hide(package("fmt"))')).toBe('keyword');
+    for (const ident of ['preamble', 'contextual', 'hidden']) {
+      expect(String(tokenOf(tokenizer!, 'root', ident))).not.toMatch(/^keyword/);
+    }
+  });
+
+  it('completes `context` and `hide( … )`, and offers no `preamble`', () => {
+    const byLabel = new Map(suggestionsFor('').map((s) => [s.label, s]));
+    expect(byLabel.get('context')?.detail).toContain('every statement of the query');
+    expect(byLabel.get('hide')?.insertText).toContain('hide(');
+    expect(byLabel.get('hide')?.detail).toContain('context');
+    expect(suggestionsFor('').some((s) => /preamble/.test(`${s.label} ${s.insertText} ${s.detail}`))).toBe(false);
+  });
+
+  it('explains `context` and `hide` on hover', () => {
+    expect(hoverText('context')).toContain('every statement of the query');
+    expect(hoverText('context')).toContain('context project("kueue") hide(package("fmt"))');
+    expect(hoverText('hide')).toContain('context hide(');
+    expect(hoverText('preamble')).toBe('');
+  });
+});
