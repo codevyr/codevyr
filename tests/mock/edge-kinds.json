@@ -311,7 +311,7 @@
   ],
   "warnings": [
    {
-    "message": "`func` passed over 1 slot that `\"platform_probe\"` calls through: `platform_driver.probe`; follow it: `\"platform_probe\" calls { field holds { func } }`",
+    "message": "`func` passed over 1 slot that `\"platform_probe\"` calls through: `platform_driver.probe`; follow it: `\"platform_probe\" { calls field { holds func } }`",
     "location": {
      "Span": [
       145,
