@@ -167,10 +167,11 @@ describe('askl language: sources take where and union', () => {
     expect(hoverText('quiet')).toContain('nothing of it is drawn');
   });
 
-  it('says on hover that `select` stands inside braces and `all where …` is the top-level form', () => {
-    const text = hoverText('select');
-    expect(text).toContain('inside braces');
-    expect(text).toContain('all where');
+  it('knows no `select`: not highlighted, not completed, no hover', () => {
+    const { tokenizer } = capture();
+    expect(String(tokenOf(tokenizer!, 'root', 'select'))).not.toMatch(/^keyword/);
+    expect(suggestionsFor('').some((s) => s.label === 'select')).toBe(false);
+    expect(hoverText('select')).toBe('');
   });
 
   it('says on hover that a label use is a source', () => {
@@ -210,7 +211,7 @@ describe('askl language: a relationship word says how its statement is reached',
   it('prints no query in the November form', () => {
     const everything = [
       ...capture().completion!.provideCompletionItems(model(''), position).suggestions.map((s) => s.detail ?? ''),
-      ...['where', 'or', 'and', 'union', 'all', 'quiet', 'select', 'forced', ...words].map(hoverText),
+      ...['where', 'or', 'and', 'union', 'all', 'quiet', 'some', 'forced', ...words].map(hoverText),
     ].join('\n');
     expect(everything).not.toMatch(/\b(has|refs|declares|holds|calls|writes|takes|reads) \{/);
   });
@@ -351,5 +352,37 @@ describe('askl language: `filter` and a bare `any` are gone', () => {
       expect(s.detail ?? '', s.label).not.toContain('filter(');
       expect(s.detail ?? '', s.label).not.toMatch(/bare `any`/);
     }
+  });
+});
+
+describe('askl language: a child that names a start filters, `some` makes one filter', () => {
+  const suggestionsFor = (word: string) =>
+    capture().completion!.provideCompletionItems(model(word), position).suggestions;
+  const hoverText = (word: string) =>
+    capture()
+      .hover!.provideHover(model(word), position)
+      ?.contents.map((c) => c.value)
+      .join(' ') ?? '';
+
+  it('highlights `some` as a word', () => {
+    const { tokenizer } = capture();
+    expect(tokenOf(tokenizer!, 'root', 'some func')).toBe('keyword');
+    for (const ident of ['something', 'someone']) {
+      expect(String(tokenOf(tokenizer!, 'root', ident))).not.toMatch(/^keyword/);
+    }
+  });
+
+  it('completes `some` as a condition in braces', () => {
+    const some = suggestionsFor('').find((s) => s.label === 'some');
+    expect(some?.insertText).toBe('some ');
+    expect(some?.detail).toContain('condition on its parent');
+  });
+
+  it('explains on hover what `some` keeps and that names already filter', () => {
+    const text = hoverText('some');
+    expect(text).toContain('"main" { some writes data }');
+    expect(text).toContain('condition');
+    expect(text).toContain('lists');
+    expect(text).toContain('top-level');
   });
 });
