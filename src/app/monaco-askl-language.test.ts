@@ -300,7 +300,7 @@ describe('askl language: what is hidden can be shown again', () => {
   it('completes `unhide`, `unhide( … )` and `any(kind)`', () => {
     const byLabel = new Map(suggestions().map((s) => [s.label, s]));
     expect(byLabel.get('unhide')?.insertText).toBe('unhide');
-    expect(byLabel.get('unhide')?.detail).toContain('farther out');
+    expect(byLabel.get('unhide')?.detail).toContain('hidden before it');
     expect(byLabel.get('unhide( … )')?.insertText).toContain('unhide(');
     expect(byLabel.get('any(kind)')?.insertText).toContain('any(');
     expect(byLabel.get('any(kind)')?.insertText).toContain('type');
@@ -310,7 +310,7 @@ describe('askl language: what is hidden can be shown again', () => {
   it('explains `unhide` and `any(kind)` on hover', () => {
     expect(hoverText('unhide')).toContain('"Sprintf" unhide');
     expect(hoverText('unhide')).toContain('context unhide');
-    expect(hoverText('unhide')).toContain('top level');
+    expect(hoverText('unhide')).toContain('notice');
     expect(hoverText('unhide')).toContain('never selects');
     expect(hoverText('hide')).toContain('not found, even by its name');
     expect(hoverText('any')).toContain('context any(type)');
@@ -384,5 +384,44 @@ describe('askl language: a child that names a start filters, `some` makes one fi
     expect(text).toContain('condition');
     expect(text).toContain('lists');
     expect(text).toContain('top-level');
+  });
+});
+
+describe('askl language: the order of hiding words, forced and unnest (L4b)', () => {
+  const suggestions = () =>
+    capture().completion!.provideCompletionItems(model(''), position).suggestions;
+  const detailOf = (label: string) => suggestions().find((s) => s.label === label)?.detail ?? '';
+  const hoverText = (word: string) =>
+    capture()
+      .hover!.provideHover(model(word), position)
+      ?.contents.map((c) => c.value)
+      .join(' ') ?? '';
+
+  it('explains that hiding words apply in order and the last one decides', () => {
+    const text = hoverText('unhide');
+    expect(text).toContain('in order');
+    expect(text).toContain('last');
+    expect(text).toContain('context hide(package("os")) unhide(package("os"))');
+    expect(text).not.toContain('Depth is the only order');
+    expect(text).not.toContain('is an error');
+    for (const label of ['unhide', 'unhide( … )']) {
+      expect(detailOf(label), label).not.toContain('farther out');
+      expect(detailOf(label), label).toContain('before it');
+    }
+  });
+
+  it('says a relationship word beside `forced` is refused', () => {
+    const text = hoverText('forced');
+    expect(text).toContain('forced(calls) "x"');
+    expect(text).toContain('refused');
+    expect(text).toContain('context');
+    expect(detailOf('forced')).toContain('no relationship word beside it');
+  });
+
+  it('says `unnest` acts on any statement that names nothing', () => {
+    const detail = detailOf('unnest');
+    expect(detail).not.toContain('a listing shows');
+    expect(detail).toContain('names nothing');
+    expect(detail).toContain('folded');
   });
 });
