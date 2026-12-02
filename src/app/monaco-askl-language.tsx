@@ -106,7 +106,7 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                 [/(?:or|and|not|union|where)\b/, 'keyword.operator'],
 
                 // Known verb names (without @)
-                [/(?:func|file|mod|dir|type|data|macro|field|method|select|all|quiet|context|unhide|hide|package|project|forced|label|use|has|refs|declares|holds|calls|writes|takes|reads|unnest|any|loc|search|layer|ephemeral_symbol|ephemeral_instance|ephemeral_ref)\b/, {
+                [/(?:func|file|mod|dir|type|data|macro|field|method|all|quiet|some|context|unhide|hide|package|project|forced|label|use|has|refs|declares|holds|calls|writes|takes|reads|unnest|any|loc|search|layer|ephemeral_symbol|ephemeral_instance|ephemeral_ref)\b/, {
                     token: 'keyword', next: '@maybeCall',
                 }],
 
@@ -264,6 +264,13 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                     insertText: 'quiet @${1:name} ',
                     insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
                     detail: 'in front of a top-level statement: computed (its labels too), not drawn',
+                    range: range,
+                },
+                {
+                    label: 'some',
+                    kind: monaco.languages.CompletionItemKind.Keyword,
+                    insertText: 'some ',
+                    detail: 'in front of a statement in braces: a condition on its parent, whatever it names (`"main" { some writes data }`)',
                     range: range,
                 },
                 {
@@ -658,14 +665,17 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                     ],
                 };
             }
-            if (word.word === 'select') {
+            if (word.word === 'some') {
                 return {
                     contents: [
-                        { value: '**select** (inside braces)' },
+                        { value: '**some** (in front of a statement in braces)' },
                         {
                             value:
-                                'Stands inside braces and makes that statement binding: `"foo" { dir select }`. ' +
-                                'At top level the form is `all where …` (`all where func`).',
+                                'A child that names a start (a name, a glob, a source) is a condition on its ' +
+                                'parent; any other child only lists what the parent relates to. `some` makes a ' +
+                                'child a condition whatever it names: `"main" { some writes data }` is main only ' +
+                                'if it writes some data. It tests the line its own statement names. On a ' +
+                                'top-level statement it is an error: there is no parent.',
                         },
                     ],
                 };
