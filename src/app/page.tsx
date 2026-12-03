@@ -9,6 +9,7 @@ import { CodeViewer, CodeFocus } from './code_viewer';
 import { GraphViewer, type GraphViewerHandle } from './graph_viewer';
 import { Problems, Problem } from './problems';
 import { MarkdownReport } from './markdown_report';
+import { IrView } from './ir_view';
 import { getLineColumnFromOffset } from './lib/offsets';
 import { UnifiedToolbar, type ShareStatus } from './unified_toolbar';
 import { buildShareUrl, getQueryFromHash } from './lib/query_share';
@@ -90,6 +91,12 @@ const initialLayout: IJsonModel = {
                 id: "markdown-report",
                 name: "Report",
                 component: "button",
+              },
+              {
+                type: "tab",
+                id: "ir-view",
+                name: "IR",
+                component: "button",
               }
             ]
           }
@@ -143,6 +150,8 @@ export default function Home() {
 
   const [problems, setProblems] = useState<Problem[]>([]);
   const [lastRunQuery, setLastRunQuery] = useState('');
+  // The last query the engine answered, failed or not (the IR tab's).
+  const [lastExecutedQuery, setLastExecutedQuery] = useState('');
   const editorHandleRef = useRef<EditorHandle | null>(null);
   const graphViewerRef = useRef<GraphViewerHandle>(null);
   const [shareStatus, setShareStatus] = useState<ShareStatus>('idle');
@@ -382,6 +391,7 @@ export default function Home() {
             onGraphChange={setQueryGraph}
             onProblemsChange={handleProblemsChange}
             onQueryRun={setLastRunQuery}
+            onQueryExecuted={setLastExecutedQuery}
           />
         );
       case "file-explorer":
@@ -415,10 +425,12 @@ export default function Home() {
         return <Problems problems={problems} onSelectProblem={handleProblemSelect} />;
       case "markdown-report":
         return <MarkdownReport query={lastRunQuery} />;
+      case "ir-view":
+        return <IrView query={lastExecutedQuery} />;
       default:
         return null;
     }
-  }, [activeFileId, activeFileNonce, autoMerge, codeTabs, codeTabsRef, effectiveMode, ensureFileContent, explorerReveal, fileContents, fileTreeCache, handleOpenFileFromExplorer, handleProblemSelect, handleProblemsChange, handleRevealDirectory, handleRevealQueryRange, handleSelectFile, lastRunQuery, panOnDrag, problems, query, queryGraph, registerObject, selectionOnDrag]);
+  }, [activeFileId, activeFileNonce, autoMerge, codeTabs, codeTabsRef, effectiveMode, ensureFileContent, explorerReveal, fileContents, fileTreeCache, handleOpenFileFromExplorer, handleProblemSelect, handleProblemsChange, handleRevealDirectory, handleRevealQueryRange, handleSelectFile, lastExecutedQuery, lastRunQuery, panOnDrag, problems, query, queryGraph, registerObject, selectionOnDrag]);
 
   return (
     <main className="flex h-full flex-col">
