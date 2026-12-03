@@ -40,14 +40,21 @@ export interface ProjectTreeResponse {
 
 let queryAbortController: AbortController | null = null;
 
+/**
+ * The parameters of the graph's `/query` request. Pure, for testing. The
+ * interactive client asks for the skeleton: symbol relationships only.
+ * Instances and call sites load per node/edge when opened.
+ */
+export function graphQueryParams(): URLSearchParams {
+  return new URLSearchParams({ detail: 'skeleton' });
+}
+
 export function fetchQuery(query: string): Promise<Response> {
   if (queryAbortController) {
     queryAbortController.abort();
   }
   queryAbortController = new AbortController();
-  // The interactive client asks for the skeleton: symbol relationships only.
-  // Instances and call sites load per node/edge when opened.
-  return fetch(`${askldUrl}/query?detail=skeleton`, {
+  return fetch(`${askldUrl}/query?${graphQueryParams().toString()}`, {
     method: 'POST',
     headers: {
       'Content-Type': 'text/plain'
@@ -84,6 +91,46 @@ export function fetchQueryMarkdown(query: string, projection: Projection): Promi
     },
     body: query,
     signal: markdownAbortController.signal,
+  });
+}
+
+/**
+ * Which sections of the engine's explanation to ask for: the plan only
+ * (`statements:`, `plan:`, `where SQL ends:`, `compiled:`, and the error of
+ * a query that failed) or all of it.
+ */
+export type ExplainSections = 'plan' | 'all';
+
+/**
+ * Build the query string for an explain request: the graph request's
+ * parameters, so that the run explained is the run the graph came from,
+ * with `format=explain` and the sections. Pure, for testing.
+ */
+export function explainQueryParams(sections: ExplainSections): string {
+  const params = graphQueryParams();
+  params.set('format', 'explain');
+  params.set('sections', sections);
+  return params.toString();
+}
+
+let explainAbortController: AbortController | null = null;
+
+/**
+ * Fetch the engine's explanation of a query (`format=explain`). Its own
+ * abort controller, so it never cancels the graph query or the report.
+ */
+export function fetchQueryExplanation(query: string, sections: ExplainSections): Promise<Response> {
+  if (explainAbortController) {
+    explainAbortController.abort();
+  }
+  explainAbortController = new AbortController();
+  return fetch(`${askldUrl}/query?${explainQueryParams(sections)}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'text/plain'
+    },
+    body: query,
+    signal: explainAbortController.signal,
   });
 }
 

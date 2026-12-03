@@ -26,6 +26,8 @@ interface EditorProps {
     onProblemsChange?: (problems: Problem[]) => void;
     /** Fires with the query text each time a query is successfully run. */
     onQueryRun?: (queryText: string) => void;
+    /** Fires with the query text each time the engine answers a run, failed or not. */
+    onQueryExecuted?: (queryText: string) => void;
 }
 
 /**
@@ -289,7 +291,7 @@ async function handleQueryFailure(response: Response, monacoInstance: Monaco | n
     }
 }
 
-export const EditorComponent = React.forwardRef<EditorHandle, EditorProps>(function EditorComponent({ query, onGraphChange, onProblemsChange, onQueryRun }: EditorProps, ref) {
+export const EditorComponent = React.forwardRef<EditorHandle, EditorProps>(function EditorComponent({ query, onGraphChange, onProblemsChange, onQueryRun, onQueryExecuted }: EditorProps, ref) {
     const testCleanupRef = useRef<(() => void) | null>(null);
     const monacoRef = useRef<Monaco | null>(null);
     const editorInstanceRef = useRef<MonacoEditor.IStandaloneCodeEditor | null>(null);
@@ -299,6 +301,8 @@ export const EditorComponent = React.forwardRef<EditorHandle, EditorProps>(funct
         try {
             const queryText = ed.getValue();
             const response = await fetchQuery(queryText);
+            // The engine answered: the run is over, whatever it answered.
+            onQueryExecuted?.(queryText);
             if (!response.ok) {
                 const problems = await handleQueryFailure(response, monacoRef.current, ed, queryText);
                 onProblemsChange?.(problems);
@@ -369,7 +373,7 @@ export const EditorComponent = React.forwardRef<EditorHandle, EditorProps>(funct
             applyEditorErrorMarker(monacoRef.current, ed, 'Unable to submit query. Please try again.');
             onProblemsChange?.([buildProblem('Unable to submit query. Please try again.', 'error', defaultMarkerRange)]);
         }
-    }, [onGraphChange, onProblemsChange, onQueryRun]);
+    }, [onGraphChange, onProblemsChange, onQueryRun, onQueryExecuted]);
 
     const runQuery = useCallback((editorInstance?: MonacoEditor.ICodeEditor) => {
         const activeEditor = editorInstance ?? editorInstanceRef.current;

@@ -9,9 +9,10 @@ import { fetchQueryMarkdown, Projection } from './askld';
  * whitespace-aligned, line-oriented text (indented `→` children, fenced code),
  * so it must be shown monospace with whitespace preserved — an HTML markdown
  * renderer would collapse the alignment. This also matches exactly what an AI
- * agent receives from the MCP.
+ * agent receives from the MCP. `language` is Monaco's (`plaintext` for the
+ * engine's explanation in the IR tab).
  */
-export function MarkdownView({ content }: { content: string }) {
+export function MarkdownView({ content, language = 'markdown' }: { content: string; language?: string }) {
   // Absolutely fill the (relative) parent so Monaco measures a concrete pixel
   // box. A percentage/flex height chain collapses to zero when the Find widget
   // (Ctrl+F) forces a re-layout, making the text vanish. `domReadOnly` is
@@ -20,7 +21,7 @@ export function MarkdownView({ content }: { content: string }) {
     <div className="absolute inset-0">
       <Editor
         height="100%"
-        language="markdown"
+        language={language}
         value={content}
         options={{
           readOnly: true,
