@@ -22,9 +22,9 @@ describe('graphQueryParams', () => {
 });
 
 describe('explainQueryParams', () => {
-  it('is the graph request with format=explain and the sections', () => {
-    expect(explainQueryParams('ir')).toBe('detail=skeleton&format=explain&sections=ir');
-    expect(explainQueryParams('all')).toBe('detail=skeleton&format=explain&sections=all');
+  it('is the graph request with format=explain, the sections and the legend', () => {
+    expect(explainQueryParams('ir')).toBe('detail=skeleton&format=explain&sections=ir&legend=true');
+    expect(explainQueryParams('all')).toBe('detail=skeleton&format=explain&sections=all&legend=true');
   });
 
   it('carries every parameter the graph request carries, unchanged', () => {

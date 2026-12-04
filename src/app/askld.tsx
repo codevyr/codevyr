@@ -105,12 +105,15 @@ export type ExplainSections = 'ir' | 'all';
 /**
  * Build the query string for an explain request: the graph request's
  * parameters, so that the run explained is the run the graph came from,
- * with `format=explain` and the sections. Pure, for testing.
+ * with `format=explain`, the sections and `legend=true`: the explanation
+ * ends with the meaning of every token it printed, which the IR tab shows
+ * on hover. Pure, for testing.
  */
 export function explainQueryParams(sections: ExplainSections): string {
   const params = graphQueryParams();
   params.set('format', 'explain');
   params.set('sections', sections);
+  params.set('legend', 'true');
   return params.toString();
 }
 

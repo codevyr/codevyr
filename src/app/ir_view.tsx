@@ -1,9 +1,11 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import type { editor as MonacoEditor } from 'monaco-editor';
 import { ExplainSections, fetchQueryExplanation } from './askld';
-import { readExplanation } from './lib/explanation';
+import { readExplanation, splitLegend } from './lib/explanation';
 import { MarkdownView } from './markdown_report';
+import { EXPLAIN_LANGUAGE, registerExplain, setExplanationLegend } from './monaco-explain-language';
 
 export interface IrViewProps {
   /** The last executed query, failed or not (empty before the first run). */
@@ -25,7 +27,9 @@ interface Explained {
  * explanation (`sections=all`). Fetches lazily when mounted and whenever
  * the query or the detail changes. A query that failed is explained too:
  * its IR, and under IR and execution the execution as far as the engine
- * got, then the error.
+ * got, then the error. The engine ends the explanation with its legend
+ * (`legend=true`): the tab shows the text without it, and the legend's
+ * sentence of a token on hover.
  */
 export function IrView({ query }: IrViewProps) {
   const [sections, setSections] = useState<ExplainSections>('ir');
@@ -87,8 +91,31 @@ export function IrView({ query }: IrViewProps) {
         {current && current.error && (
           <pre className="whitespace-pre-wrap p-4 text-sm text-red-600">{current.error}</pre>
         )}
-        {current && !current.error && <MarkdownView content={current.content} language="plaintext" />}
+        {current && !current.error && <ExplanationText content={current.content} />}
       </div>
     </div>
+  );
+}
+
+/**
+ * An explanation in the read-only editor, without its legend; hovering a
+ * token shows its legend entries. The legend is set on the editor's model,
+ * where the language's hover provider finds it.
+ */
+function ExplanationText({ content }: { content: string }) {
+  const { text, legend } = useMemo(() => splitLegend(content), [content]);
+  const [editor, setEditor] = useState<MonacoEditor.IStandaloneCodeEditor | null>(null);
+
+  useEffect(() => {
+    // The hover is wider than the pane: let it overflow the pane's edges.
+    editor?.updateOptions({ fixedOverflowWidgets: true });
+    const model = editor?.getModel();
+    if (model) {
+      setExplanationLegend(model, legend);
+    }
+  }, [editor, legend]);
+
+  return (
+    <MarkdownView content={text} language={EXPLAIN_LANGUAGE} beforeMount={registerExplain} onMount={setEditor} />
   );
 }

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Editor } from '@monaco-editor/react';
+import { BeforeMount, Editor, OnMount } from '@monaco-editor/react';
 import { fetchQueryMarkdown, Projection } from './askld';
 
 /**
@@ -9,10 +9,21 @@ import { fetchQueryMarkdown, Projection } from './askld';
  * whitespace-aligned, line-oriented text (indented `→` children, fenced code),
  * so it must be shown monospace with whitespace preserved — an HTML markdown
  * renderer would collapse the alignment. This also matches exactly what an AI
- * agent receives from the MCP. `language` is Monaco's (`plaintext` for the
- * engine's explanation in the IR tab).
+ * agent receives from the MCP. `language` is Monaco's (`askl-explain` for the
+ * engine's explanation in the IR tab, which registers that language in
+ * `beforeMount` and takes the editor in `onMount` for its hover).
  */
-export function MarkdownView({ content, language = 'markdown' }: { content: string; language?: string }) {
+export function MarkdownView({
+  content,
+  language = 'markdown',
+  beforeMount,
+  onMount,
+}: {
+  content: string;
+  language?: string;
+  beforeMount?: BeforeMount;
+  onMount?: OnMount;
+}) {
   // Absolutely fill the (relative) parent so Monaco measures a concrete pixel
   // box. A percentage/flex height chain collapses to zero when the Find widget
   // (Ctrl+F) forces a re-layout, making the text vanish. `domReadOnly` is
@@ -23,6 +34,8 @@ export function MarkdownView({ content, language = 'markdown' }: { content: stri
         height="100%"
         language={language}
         value={content}
+        beforeMount={beforeMount}
+        onMount={onMount}
         options={{
           readOnly: true,
           automaticLayout: true,
