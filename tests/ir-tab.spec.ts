@@ -7,17 +7,37 @@ import { loadApp, setEditorQuery, skeletonFromFixture, submitQuery } from './tes
 // on its switch the IR and the execution (`sections=all`). The network is
 // mocked (the dev server may run an engine that knows neither): the graph
 // request answers a one-node skeleton (or a parse error for FAILING), the
-// explain request answers text in the engine's two-part format.
+// explain request answers text in the engine's two-part format, ending with
+// its legend (`legend=true`), as the engine answered these queries. The tab
+// shows the text without the legend, and a token's sentence on hover.
 
 const GOOD = '"kfree"';
 const FAILING = 'loc("nonexistent_file.c", 1)';
 
 const IR = [
   '== IR ==',
-  '%1 = statement `"kfree"` line 1 : Set<Instance>',
-  '     in       top level',
-  '     role     required: names a start',
+  '%1 = statement `"kfree"` line=1 : Set<Instance>',
+  '     in       top',
+  '     role     required why=start',
+  '     own      `"kfree"`',
+  '     relates  none',
+  '     context  none',
   'core %1',
+  '',
+  'legend:',
+  '     op    core                 a core: the required statements of one top-level statement, read together, joined by their conditions (lines=)',
+  '     op    statement            a statement of the query, numbered in pre-order: its own words, the line they start on, its row type',
+  '     field context              the record of its block: what the context lines of the blocks around it hold for it',
+  '     field in                   the statement whose braces hold it; top when none does',
+  '     field own                  the terms it wrote itself',
+  '     field relates              its relationship to the statement it is in',
+  '     field role                 its role, required or optional, and for a required statement why it is required (why=)',
+  '     role  required             it must have rows for its parent to keep a row: it names a start, is written with some, or lies between two that do',
+  '     key   line=                the line of the query it is written on, as numbered under query:',
+  '     key   why=                 why it is so: one of the words written after why=',
+  '     key   why=start            it names where to start: a name, a glob, or a source that is not all',
+  '     word  none                 nothing: no statement, no term, no relationship, no walk counted',
+  "     word  top                  at the top level: in no statement's braces",
   '',
 ].join('\n');
 
@@ -26,38 +46,229 @@ const ALL = [
   'query:',
   '   1 | "kfree"',
   '',
-  IR,
+  '== IR ==',
+  '%1 = statement `"kfree"` line=1 : Set<Instance>',
+  '     in       top',
+  '     role     required why=start',
+  '     own      `"kfree"`',
+  '     relates  none',
+  '     context  none',
+  'core %1',
+  '',
   '== execution ==',
-  'limits: read cap 1000, probe cap 1000, edge cap 0',
+  'limits: read=1000 probe=1000 edge=0',
+  'budgets: target=30000 extent=500000 tests=16 depth=8',
+  '',
+  'preparation:',
+  '%2 = read cached_read plain miss #bfc7f4e051b644ca nolimit took=0.832ms',
   '',
   'start of %1:',
   'probes:',
-  '%2 = probe of %1, attempt 1, round 0: own words -> resolved : Set<Instance, whole> 1',
+  '%3 = probe %1 attempt=1 round=0 asked=own : Set<Instance, whole> 8',
+  '%4 = read %1 step=probe:%3 cached_read plain miss #ae555f65db1549f2 limit=1001 rows=8 took=1.443ms : whole',
+  'placement:',
+  'core %1 root=%1 why=smallest rows=8',
+  'R1 = read %1 driver=own : whole',
+  'own reads:',
+  '%5 = read %1 step=own cached_read persistent miss #40fcba63cf0eafc8 limit=800 rows=8 took=1.352ms : whole',
+  '',
+  'results:',
+  'value %1 symbols=4 : Set<Instance, whole> 8',
+  '',
+  'after the statements:',
+  '%6 = read step=answer cached_read persistent miss #4ef2decde04c65a1 nolimit took=0.760ms',
+  '%7 = read step=answer cached_read persistent miss #1dd4e09a966a2651 nolimit took=2.331ms',
   '',
   'answer:',
-  '     1 instance of 1 symbol',
+  '     totals instances=8 symbols=4 references=1 edges=1 containment=0',
+  'warnings:',
+  '     none',
+  '',
+  'time:',
+  '     request took=7.706ms statements=5 summed=6.718ms',
+  'slowest:',
+  '     slow %7 took=2.331ms step=answer cached_read persistent #1dd4e09a966a2651',
+  '     slow %4 took=1.443ms for=%1 step=probe:%3 cached_read plain #ae555f65db1549f2',
+  '     slow %5 took=1.352ms for=%1 step=own cached_read persistent #40fcba63cf0eafc8',
+  '     slow %2 took=0.832ms cached_read plain #bfc7f4e051b644ca',
+  '     slow %6 took=0.760ms step=answer cached_read persistent #4ef2decde04c65a1',
+  '',
+  'legend:',
+  '     op    core                 a core: the required statements of one top-level statement, read together, joined by their conditions (lines=)',
+  '     op    probe                a probe of a statement: a read capped at the probe cap that finds how many instances the statement selects',
+  '     op    read                 a read: named Rk, a read the placement planned; named %n, one SQL statement the engine issued',
+  "     op    request              the request's wall time, and what its statements took summed (they may overlap)",
+  '     op    slow                 one of the SQL statements that took longest',
+  '     op    statement            a statement of the query, numbered in pre-order: its own words, the line they start on, its row type',
+  "     op    totals               the size of the engine's answer, before the request's symbol cap and listing cap are applied",
+  "     op    value                a statement's value: the instances it selected in the end",
+  '     field context              the record of its block: what the context lines of the blocks around it hold for it',
+  '     field in                   the statement whose braces hold it; top when none does',
+  '     field own                  the terms it wrote itself',
+  '     field relates              its relationship to the statement it is in',
+  '     field role                 its role, required or optional, and for a required statement why it is required (why=)',
+  '     role  required             it must have rows for its parent to keep a row: it names a start, is written with some, or lies between two that do',
+  '     key   asked=               how the probe was asked',
+  '     key   asked=own            its own words, bound by no neighbour',
+  "     key   attempt=             the attempt's number among the statement's attempts",
+  '     key   containment=         how many containment edges',
+  "     key   depth=               how many levels down tests nest: a test's level; under budgets:, the most one read may nest; on a stop, how deep a read would nest",
+  '     key   driver=              what drives the read',
+  '     key   driver=own           its own words, through the index',
+  '     key   edge=                on a condition, the relationship words its test admits; under limits:, the edge cap per symbol (0: none)',
+  '     key   edges=               how many edges the references are drawn as',
+  '     key   extent=              the budget of an extent walk, in rows',
+  '     key   for=                 the statement it was issued for',
+  '     key   instances=           how many instances the answer holds',
+  '     key   limit=               the limit its rows are compared with: as many rows as the limit means it was cut',
+  '     key   line=                the line of the query it is written on, as numbered under query:',
+  '     key   probe=               the probe cap: a probe resolves at most this many instances',
+  '     key   read=                the read cap: the most rows a read returns; a read that reaches it is cut',
+  '     key   references=          how many references',
+  '     key   root=                the statement the core is read from',
+  '     key   round=               the probe round: 0 is the first wave, later rounds refine',
+  "     key   rows=                how many rows: on a placed core, its root's; on a read, how many it returned (?: it never returned)",
+  '     key   statements=          how many SQL statements',
+  '     key   step=                the step it was issued in',
+  "     key   step=answer          the edges and the containment drawn between the answer's rows",
+  "     key   step=own             the statement's own read",
+  '     key   step=probe           issued for the probe it names (probe:%n)',
+  '     key   summed=              what they took summed',
+  '     key   symbols=             how many symbols',
+  '     key   target=              the budget of a walk from a target, in references',
+  '     key   tests=               how many tests: under budgets:, the most one read may hold; on a stop, how many a read would hold',
+  '     key   took=                how long it took',
+  '     key   why=                 why it is so: one of the words written after why=',
+  '     key   why=smallest         the smallest statement read whole',
+  '     key   why=start            it names where to start: a name, a glob, or a source that is not all',
+  '     word  cached_read          a read through the result cache',
+  '     word  miss                 the database answered it',
+  '     word  nolimit              no limit: it returns what it asks for',
+  '     word  none                 nothing: no statement, no term, no relationship, no walk counted',
+  '     word  persistent           the persistent half of a layered read',
+  '     word  plain                the plain branch: no layer',
+  "     word  top                  at the top level: in no statement's braces",
+  '     mode  whole                it holds every row it asks for',
   '',
 ].join('\n');
 
 const FAILED_IR = [
   '== IR ==',
-  '%1 = statement `loc("nonexistent_file.c", 1)` line 1 : Set<Instance>',
-  '%2 = operand of %1: `loc("nonexistent_file.c", 1)`, materialised into a layer : Set<Instance>',
+  '%1 = statement `loc("nonexistent_file.c", 1)` line=1 : Set<Instance>',
+  '     in       top',
+  '     role     required why=start',
+  '     own      `loc("nonexistent_file.c", 1)`',
+  '     relates  none',
+  '     context  none',
+  '%2 = operand %1 source=materialised text=`loc("nonexistent_file.c", 1)` : Set<Instance>',
   'core %1',
+  '',
+  'legend:',
+  '     op    core                 a core: the required statements of one top-level statement, read together, joined by their conditions (lines=)',
+  "     op    operand              a source of a statement: a label's value, a materialised layer, or every row",
+  '     op    statement            a statement of the query, numbered in pre-order: its own words, the line they start on, its row type',
+  '     field context              the record of its block: what the context lines of the blocks around it hold for it',
+  '     field in                   the statement whose braces hold it; top when none does',
+  '     field own                  the terms it wrote itself',
+  '     field relates              its relationship to the statement it is in',
+  '     field role                 its role, required or optional, and for a required statement why it is required (why=)',
+  '     role  required             it must have rows for its parent to keep a row: it names a start, is written with some, or lies between two that do',
+  '     key   line=                the line of the query it is written on, as numbered under query:',
+  '     key   source=              where its rows come from',
+  '     key   source=materialised  the rows a source materialised into an ephemeral layer',
+  '     key   text=                the source as written',
+  '     key   why=                 why it is so: one of the words written after why=',
+  '     key   why=start            it names where to start: a name, a glob, or a source that is not all',
+  '     word  none                 nothing: no statement, no term, no relationship, no walk counted',
+  "     word  top                  at the top level: in no statement's braces",
   '',
 ].join('\n');
 
+// Its populate and slowest lines shortened.
 const FAILED_ALL = [
   'askl explain',
   'query:',
   '   1 | loc("nonexistent_file.c", 1)',
   '',
-  FAILED_IR,
+  '== IR ==',
+  '%1 = statement `loc("nonexistent_file.c", 1)` line=1 : Set<Instance>',
+  '     in       top',
+  '     role     required why=start',
+  '     own      `loc("nonexistent_file.c", 1)`',
+  '     relates  none',
+  '     context  none',
+  '%2 = operand %1 source=materialised text=`loc("nonexistent_file.c", 1)` : Set<Instance>',
+  'core %1',
+  '',
   '== execution ==',
-  'limits: read cap 1000, probe cap 1000, edge cap 0',
+  'limits: read=1000 probe=1000 edge=0',
+  'budgets: target=30000 extent=500000 tests=16 depth=8',
+  '',
+  'preparation:',
+  '%3 = read cached_read plain miss #bfc7f4e051b644ca nolimit took=0.412ms',
+  '',
+  'start of %1:',
+  'materialise:',
+  '%4 = populate %1 step=materialise layer_populate #a8402858d4f1e1d2 nolimit took=0.158ms',
+  '%5 = populate %1 step=materialise layer_populate #a8402858d4f1e1d2 nolimit took=0.172ms',
+  '%6 = populate %1 step=materialise layer_populate #b5c55ec5a1e265f3 nolimit took=0.794ms',
   '',
   'error:',
+  '      --> 1:1',
+  '       |',
+  '     1 | loc("nonexistent_file.c", 1)',
+  '       | ^--------------------------^',
+  '       |',
   "       = loc: no file matching 'nonexistent_file.c' found in index",
+  '',
+  '     Check query syntax: selectors `"name"`, callees `"x" { }`, callers `{ "x" }`, filters like `func`/`file("p")`, scope `project("p")`.',
+  '',
+  'time:',
+  '     request took=32.241ms statements=29 summed=37.025ms',
+  'slowest:',
+  '     slow %26 took=5.420ms for=%1 step=materialise layer_populate #8362906ea39e5880',
+  '     slow %22 took=5.241ms for=%1 step=materialise layer_populate #8362906ea39e5880',
+  '',
+  'legend:',
+  '     op    core                 a core: the required statements of one top-level statement, read together, joined by their conditions (lines=)',
+  "     op    operand              a source of a statement: a label's value, a materialised layer, or every row",
+  "     op    populate             one SQL statement of a layer's populate transaction",
+  '     op    read                 a read: named Rk, a read the placement planned; named %n, one SQL statement the engine issued',
+  "     op    request              the request's wall time, and what its statements took summed (they may overlap)",
+  '     op    slow                 one of the SQL statements that took longest',
+  '     op    statement            a statement of the query, numbered in pre-order: its own words, the line they start on, its row type',
+  '     field context              the record of its block: what the context lines of the blocks around it hold for it',
+  '     field in                   the statement whose braces hold it; top when none does',
+  '     field own                  the terms it wrote itself',
+  '     field relates              its relationship to the statement it is in',
+  '     field role                 its role, required or optional, and for a required statement why it is required (why=)',
+  '     role  required             it must have rows for its parent to keep a row: it names a start, is written with some, or lies between two that do',
+  "     key   depth=               how many levels down tests nest: a test's level; under budgets:, the most one read may nest; on a stop, how deep a read would nest",
+  '     key   edge=                on a condition, the relationship words its test admits; under limits:, the edge cap per symbol (0: none)',
+  '     key   extent=              the budget of an extent walk, in rows',
+  '     key   for=                 the statement it was issued for',
+  '     key   line=                the line of the query it is written on, as numbered under query:',
+  '     key   probe=               the probe cap: a probe resolves at most this many instances',
+  '     key   read=                the read cap: the most rows a read returns; a read that reaches it is cut',
+  '     key   source=              where its rows come from',
+  '     key   source=materialised  the rows a source materialised into an ephemeral layer',
+  '     key   statements=          how many SQL statements',
+  '     key   step=                the step it was issued in',
+  "     key   step=materialise     making the statement's ephemeral layers",
+  '     key   summed=              what they took summed',
+  '     key   target=              the budget of a walk from a target, in references',
+  '     key   tests=               how many tests: under budgets:, the most one read may hold; on a stop, how many a read would hold',
+  '     key   text=                the source as written',
+  '     key   took=                how long it took',
+  '     key   why=                 why it is so: one of the words written after why=',
+  '     key   why=start            it names where to start: a name, a glob, or a source that is not all',
+  '     word  cached_read          a read through the result cache',
+  "     word  layer_populate       a statement of a layer's populate transaction",
+  '     word  miss                 the database answered it',
+  '     word  nolimit              no limit: it returns what it asks for',
+  '     word  none                 nothing: no statement, no term, no relationship, no walk counted',
+  '     word  plain                the plain branch: no layer',
+  "     word  top                  at the top level: in no statement's braces",
   '',
 ].join('\n');
 
@@ -139,12 +350,15 @@ test('opening the IR tab after a run shows the IR alone', async ({ page }) => {
   await expect(view).toContainText('== IR ==');
   await expect(view).toContainText('core %1');
   await expect(view).not.toContainText('== execution ==');
+  await expect(view).not.toContainText('legend:');
+  await expect(view).not.toContainText('it names where to start');
   await expect(page.locator('#ir-sections option:checked')).toHaveText('IR');
 
   expect(explained).toHaveLength(1);
   const url = new URL(explained[0].url());
   expect(url.searchParams.get('format')).toBe('explain');
   expect(url.searchParams.get('sections')).toBe('ir');
+  expect(url.searchParams.get('legend')).toBe('true');
   expect(url.searchParams.get('detail')).toBe('skeleton');
   expect(explained[0].postData()).toBe(GOOD);
 });
@@ -162,16 +376,40 @@ test('switching Detail to IR and execution asks again with sections=all', async 
   await again;
   await expect(view).toContainText('askl explain');
   await expect(view).toContainText('== execution ==');
+  await expect(view).not.toContainText('legend:');
 
   expect(explained.map((r) => new URL(r.url()).searchParams.get('sections'))).toEqual([
     'ir',
     'all',
   ]);
+  expect(explained.map((r) => new URL(r.url()).searchParams.get('legend'))).toEqual(['true', 'true']);
+});
+
+test('hovering why=start shows its sentence from the legend', async ({ page }) => {
+  await mockQuery(page);
+  await loadApp(page);
+  await run(page, GOOD);
+  await openIrTab(page);
+  const view = page.getByTestId('ir-view');
+  await expect(view).toContainText('why=start');
+
+  // The key is a token of its own; its word follows it on the same line.
+  const key = view.locator('.view-line span span', { hasText: /^why=$/ }).first();
+  const box = await key.boundingBox();
+  expect(box).not.toBeNull();
+  await page.mouse.move(box!.x + box!.width + 8, box!.y + box!.height / 2);
+
+  const hover = page.locator('.monaco-hover:visible');
+  await expect(hover).toContainText('it names where to start: a name, a glob, or a source that is not all');
+  await expect(hover).toContainText('why it is so');
 });
 
 test('a failed run shows its IR, and under IR and execution the IR then the error', async ({
   page,
 }) => {
+  // The editor draws only the lines in view: a tall window draws the whole
+  // explanation, its IR and its error.
+  await page.setViewportSize({ width: 1280, height: 1600 });
   const explained = await mockQuery(page);
   await loadApp(page);
   await run(page, GOOD);
@@ -179,12 +417,13 @@ test('a failed run shows its IR, and under IR and execution the IR then the erro
 
   await openIrTab(page);
   const view = page.getByTestId('ir-view');
-  await expect(view).toContainText('materialised into a layer');
+  await expect(view).toContainText('source=materialised');
   await expect(view).not.toContainText('error:');
   await expect(view.locator('pre.text-red-600')).toHaveCount(0);
 
   await page.locator('#ir-sections').selectOption({ label: 'IR and execution' });
   await expect(view).toContainText('error:');
+  await expect(view).not.toContainText('legend:');
   // The editor draws spaces as non-breaking ones.
   const text = ((await view.textContent()) ?? '').replaceAll('\u00a0', ' ');
   expect(text.indexOf('== IR ==')).toBeGreaterThanOrEqual(0);

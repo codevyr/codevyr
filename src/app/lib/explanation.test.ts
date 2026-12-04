@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isExplanation, readExplanation } from './explanation';
+import { isExplanation, meaningsAt, readExplanation, splitLegend } from './explanation';
 
 const IR = '== IR ==\n%1 = statement `"a"` line 1 : Set<Instance>\n     in       top level\ncore %1\n';
 const WHOLE = `askl explain\nquery:\n   1 | "a"\n\n${IR}\n== execution ==\nlimits: read cap 1000, probe cap 1000, edge cap 0\n`;
@@ -50,5 +50,223 @@ describe('readExplanation', () => {
   it('is an error when the body is empty', () => {
     expect(readExplanation(false, 502, '')).toEqual({ content: '', error: 'Request failed (502)' });
     expect(readExplanation(true, 200, '')).toEqual({ content: '', error: 'Request failed (200)' });
+  });
+});
+
+// A legend as the engine prints it (`legend=true`): the entries these tests
+// look up, copied from its snapshots.
+const LEGEND = [
+  'legend:',
+  '     op    arm                  one arm of a walk: the relation it walks (refs or has), its kind, its budget, the row type it visits and, when counted, how many it reaches',
+  '     op    core                 a core: the required statements of one top-level statement, read together, joined by their conditions (lines=)',
+  '     op    probe                a probe of a statement: a read capped at the probe cap that finds how many instances the statement selects',
+  '     op    read                 a read: named Rk, a read the placement planned; named %n, one SQL statement the engine issued',
+  '     op    request              the request\'s wall time, and what its statements took summed (they may overlap)',
+  '     op    statement            a statement of the query, numbered in pre-order: its own words, the line they start on, its row type',
+  '     op    totals               the size of the engine\'s answer, before the request\'s symbol cap and listing cap are applied',
+  '     field context              the record of its block: what the context lines of the blocks around it hold for it',
+  '     field own                  the terms it wrote itself',
+  '     field relates              its relationship to the statement it is in',
+  '     field role                 its role, required or optional, and for a required statement why it is required (why=)',
+  '     role  required             it must have rows for its parent to keep a row: it names a start, is written with some, or lies between two that do',
+  '     entry project              the project setting in force',
+  '     key   read=                the read cap: the most rows a read returns; a read that reaches it is cut',
+  '     key   root=                the statement the core is read from',
+  '     key   step=                the step it was issued in',
+  '     key   step=probe           issued for the probe it names (probe:%n)',
+  '     key   text=                the source as written',
+  '     key   why=                 why it is so: one of the words written after why=',
+  '     key   why=fits             the smallest whole statement whose walks fit their budgets',
+  '     key   why=start            it names where to start: a name, a glob, or a source that is not all',
+  '     word  bare                 no relationship word was written: the edge read is the bare one',
+  '     word  cached_read          a read through the result cache',
+  '     word  none                 nothing: no statement, no term, no relationship, no walk counted',
+  '     mode  whole                it holds every row it asks for',
+  '',
+].join('\n');
+
+const EXPLAINED = [
+  'askl explain',
+  'query:',
+  '   1 | mod("modx") { some { "lock" } }',
+  '',
+  '== IR ==',
+  '%1 = statement `mod("modx") { … }` line=1 : Set<Instance>',
+  '     role     required why=start',
+  '     own      `mod("modx")`',
+  '     relates  has|refs|declares|holds bare',
+  '     context',
+  '       project `project("linux")` line=1',
+  '%2 = operand %1 source=materialised text=`loc("a.c", 1)` : Set<Instance>',
+  'core %1 %2 %3 lines=%4,%5',
+  '',
+  '== execution ==',
+  'limits: read=5 probe=5 edge=0',
+  '',
+  'start of %1:',
+  'probes:',
+  '%7 = probe %1 attempt=1 round=0 asked=own : Set<Instance, whole> 1',
+  '%8 = read %1 step=probe:%7 cached_read plain #dca488b56bf01fed limit=6 rows=1 : whole',
+  'placement:',
+  'core %1 %2 %3 root=%1 why=fits rows=1 largest=10/500000',
+  'R3 = read %4 driver=walk from=%1 : whole',
+  '     arm refs kind=extent budget=500000 visits=Reference count=1',
+  '',
+  'answer:',
+  '     totals instances=3 symbols=3 references=2 edges=2 containment=1',
+  'warnings:',
+  '     none',
+  '',
+  'error:',
+  '       = loc: no file matching \'a.c\' found in index',
+  '',
+  '     Check query syntax: selectors `"name"`, scope `project("p")`.',
+  '',
+  'time:',
+  '     request took=32.241ms statements=29 summed=37.025ms',
+  '',
+].join('\n');
+
+describe('splitLegend', () => {
+  it('splits the legend from the explanation', () => {
+    const { text, legend } = splitLegend(`${EXPLAINED}\n${LEGEND}`);
+    expect(text).toBe(EXPLAINED);
+    expect(text).not.toContain('legend:');
+    expect(legend.get('key why=fits')).toEqual({
+      group: 'key',
+      token: 'why=fits',
+      meaning: 'the smallest whole statement whose walks fit their budgets',
+    });
+    expect(legend.get('op core')?.meaning).toBe(
+      'a core: the required statements of one top-level statement, read together, joined by their conditions (lines=)',
+    );
+    expect(legend.size).toBe(LEGEND.trim().split('\n').length - 1);
+  });
+
+  it('an explanation without a legend is shown whole', () => {
+    for (const body of [EXPLAINED, IR, REFUSED]) {
+      const { text, legend } = splitLegend(body);
+      expect(text).toBe(body);
+      expect(legend.size).toBe(0);
+    }
+  });
+
+  it('an error alone with an empty legend is the error', () => {
+    const { text, legend } = splitLegend(`${REFUSED}\nlegend:\n`);
+    expect(text).toBe(REFUSED);
+    expect(legend.size).toBe(0);
+  });
+});
+
+describe('meaningsAt', () => {
+  const lines = EXPLAINED.split('\n');
+  const { legend } = splitLegend(`${EXPLAINED}\n${LEGEND}`);
+  /** The legend's entry for `group token`. */
+  const meaning = (key: string) => legend.get(key)!;
+
+  /** The meanings shown over `needle` (its `offset`-th character) on the line that starts with `start`. */
+  function hover(start: string, needle: string, offset = 0) {
+    const index = lines.findIndex((line) => line.startsWith(start));
+    expect(index, start).toBeGreaterThanOrEqual(0);
+    const column = lines[index].indexOf(needle);
+    expect(column, needle).toBeGreaterThanOrEqual(0);
+    return meaningsAt(lines, index, column + offset, legend);
+  }
+
+  it('the hover of why=fits is its sentence', () => {
+    const got = hover('core %1 %2 %3 root', 'fits', 2);
+    expect(got?.meanings).toEqual([meaning('key why='), meaning('key why=fits')]);
+    const line = lines.find((l) => l.startsWith('core %1 %2 %3 root'))!;
+    expect(line.slice(got!.start, got!.end)).toBe('fits');
+  });
+
+  it('the hover of a key is the key', () => {
+    const got = hover('core %1 %2 %3 root', 'why=');
+    expect(got?.meanings).toEqual([meaning('key why=')]);
+    const line = lines.find((l) => l.startsWith('core %1 %2 %3 root'))!;
+    expect(line.slice(got!.start, got!.end)).toBe('why=');
+    expect(hover('core %1 %2 %3 root', 'why=', 3)?.meanings).toEqual([meaning('key why=')]);
+  });
+
+  it('a value that is a word of its key, written before a ref, is its key word', () => {
+    expect(hover('%8 = read', 'probe:')?.meanings).toEqual([meaning('key step='), meaning('key step=probe')]);
+  });
+
+  it('a value without a key word falls back to the word', () => {
+    expect(hover('     relates', 'bare')?.meanings).toEqual([meaning('word bare')]);
+  });
+
+  it('the hover of a mode after " : " is the mode', () => {
+    expect(hover('%8 = read', ': whole', 2)?.meanings).toEqual([meaning('mode whole')]);
+    expect(hover('%7 = probe', 'whole')?.meanings).toEqual([meaning('mode whole')]);
+    expect(hover('%7 = probe', 'Instance')).toBeNull();
+  });
+
+  it('the first word of a value or of a line at the margin is an op', () => {
+    expect(hover('%1 = statement', 'statement')?.meanings).toEqual([meaning('op statement')]);
+    expect(hover('%7 = probe', 'probe')?.meanings).toEqual([meaning('op probe')]);
+    expect(hover('R3 = read', 'read')?.meanings).toEqual([meaning('op read')]);
+    expect(hover('core %1 %2 %3 lines', 'core')?.meanings).toEqual([meaning('op core')]);
+  });
+
+  it('the first word of a record line is a field, else an op', () => {
+    expect(hover('     role', 'role')?.meanings).toEqual([meaning('field role')]);
+    expect(hover('     context', 'context')?.meanings).toEqual([meaning('field context')]);
+    expect(hover('     arm', 'arm')?.meanings).toEqual([meaning('op arm')]);
+    expect(hover('     totals', 'totals')?.meanings).toEqual([meaning('op totals')]);
+  });
+
+  it('the first word of a context entry is an entry', () => {
+    expect(hover('       project', 'project')?.meanings).toEqual([meaning('entry project')]);
+  });
+
+  it('the word after role is a role', () => {
+    expect(hover('     role', 'required')?.meanings).toEqual([meaning('role required')]);
+  });
+
+  it('any other bare word is a word', () => {
+    expect(hover('%8 = read', 'cached_read')?.meanings).toEqual([meaning('word cached_read')]);
+  });
+
+  it('a word in backticks has no hover', () => {
+    expect(hover('     own', 'modx')).toBeNull();
+    expect(hover('%1 = statement', 'mod(')).toBeNull();
+    expect(hover('%2 = operand', 'loc')).toBeNull();
+    expect(hover('%2 = operand', 'text=')?.meanings).toEqual([meaning('key text=')]);
+  });
+
+  it('a word not in the legend has no hover', () => {
+    expect(hover('     relates', 'has')).toBeNull();
+    expect(hover('%8 = read', 'plain')).toBeNull();
+    expect(hover('%1 = statement', 'line=')).toBeNull();
+    expect(hover('askl explain', 'askl')).toBeNull();
+  });
+
+  it('what is not a word has no hover', () => {
+    expect(hover('core %1 %2 %3 root', '%1', 1)).toBeNull();
+    expect(hover('core %1 %2 %3 root', 'root=%1', 6)).toBeNull();
+    expect(hover('%8 = read', '#dca4', 1)).toBeNull();
+    expect(hover('%8 = read', 'rows=1 ', 3)).toBeNull();
+  });
+
+  it('a heading has no hover; its keys do', () => {
+    expect(hover('start of %1:', 'start')).toBeNull();
+    expect(hover('probes:', 'probes')).toBeNull();
+    expect(hover('== IR ==', 'IR')).toBeNull();
+    expect(hover('limits:', 'limits')).toBeNull();
+    expect(hover('limits:', 'read=')?.meanings).toEqual([meaning('key read=')]);
+  });
+
+  it('the prose sections have no hover', () => {
+    expect(hover('   1 | mod', 'some')).toBeNull();
+    expect(hover('     none', 'none')).toBeNull();
+    expect(hover("       = loc: no file", 'loc')).toBeNull();
+    expect(hover('     Check query', 'scope')).toBeNull();
+    expect(hover('     request', 'request')?.meanings).toEqual([meaning('op request')]);
+  });
+
+  it('nothing has a hover without a legend', () => {
+    const index = lines.findIndex((line) => line.startsWith('core %1 %2 %3 root'));
+    expect(meaningsAt(lines, index, lines[index].indexOf('fits'), new Map())).toBeNull();
   });
 });
