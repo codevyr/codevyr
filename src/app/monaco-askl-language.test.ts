@@ -86,7 +86,9 @@ describe('askl language: forced is a statement word', () => {
   it('explains `forced` on hover', () => {
     const { hover } = capture();
     const said = hover!.provideHover(model('forced'), position);
-    expect(said?.contents.map((c) => c.value).join(' ')).toContain('no condition');
+    const text = said?.contents.map((c) => c.value).join(' ');
+    expect(text).toContain('requires nothing of either end');
+    expect(text).not.toContain('condition');
     expect(hover!.provideHover(model('!'), position)).toBeNull();
   });
 });
@@ -372,16 +374,19 @@ describe('askl language: a child that names a start filters, `some` makes one fi
     }
   });
 
-  it('completes `some` as a condition in braces', () => {
+  it('completes `some` as making a statement in braces required', () => {
     const some = suggestionsFor('').find((s) => s.label === 'some');
     expect(some?.insertText).toBe('some ');
-    expect(some?.detail).toContain('condition on its parent');
+    expect(some?.detail).toContain('makes the statement required');
+    expect(some?.detail).not.toContain('condition');
   });
 
   it('explains on hover what `some` keeps and that names already filter', () => {
     const text = hoverText('some');
     expect(text).toContain('"main" { some writes data }');
-    expect(text).toContain('condition');
+    expect(text).toContain('is required');
+    expect(text).toContain('is optional');
+    expect(text).not.toContain('condition');
     expect(text).toContain('lists');
     expect(text).toContain('top-level');
   });
@@ -416,11 +421,13 @@ describe('askl language: the order of hiding words, forced and unnest (L4b)', ()
     expect(text).toContain('refused');
     expect(text).toContain('context');
     expect(detailOf('forced')).toContain('no relationship word beside it');
+    expect(detailOf('forced')).toContain('the line requires nothing');
   });
 
   it('says `unnest` acts on any statement that names nothing', () => {
     const detail = detailOf('unnest');
-    expect(detail).not.toContain('a listing shows');
+    expect(detail).not.toContain('listing');
+    expect(detail).toContain('optional or between two names');
     expect(detail).toContain('names nothing');
     expect(detail).toContain('folded');
   });
