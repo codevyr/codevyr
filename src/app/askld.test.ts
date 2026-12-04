@@ -23,12 +23,12 @@ describe('graphQueryParams', () => {
 
 describe('explainQueryParams', () => {
   it('is the graph request with format=explain and the sections', () => {
-    expect(explainQueryParams('plan')).toBe('detail=skeleton&format=explain&sections=plan');
+    expect(explainQueryParams('ir')).toBe('detail=skeleton&format=explain&sections=ir');
     expect(explainQueryParams('all')).toBe('detail=skeleton&format=explain&sections=all');
   });
 
   it('carries every parameter the graph request carries, unchanged', () => {
-    const explain = new URLSearchParams(explainQueryParams('plan'));
+    const explain = new URLSearchParams(explainQueryParams('ir'));
     graphQueryParams().forEach((value, key) => {
       expect(explain.get(key)).toBe(value);
     });
