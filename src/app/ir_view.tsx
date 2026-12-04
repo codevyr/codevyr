@@ -19,14 +19,16 @@ interface Explained {
 }
 
 /**
- * Shows the engine's plan for the last executed query: the plan sections of
- * its explanation (`format=explain&sections=plan`), or with Detail set to
- * everything the whole explanation. Fetches lazily when mounted and whenever
- * the query or the detail changes. A query that failed is explained too: the
- * plan as far as the engine got, then the error.
+ * Shows the engine's IR for the last executed query: the IR part of its
+ * explanation (`format=explain&sections=ir`, computed from the query
+ * without running it), or with Detail set to IR and execution the whole
+ * explanation (`sections=all`). Fetches lazily when mounted and whenever
+ * the query or the detail changes. A query that failed is explained too:
+ * its IR, and under IR and execution the execution as far as the engine
+ * got, then the error.
  */
 export function IrView({ query }: IrViewProps) {
-  const [sections, setSections] = useState<ExplainSections>('plan');
+  const [sections, setSections] = useState<ExplainSections>('ir');
   const [explained, setExplained] = useState<Explained | null>(null);
 
   const hasQuery = query.trim().length > 0;
@@ -71,13 +73,13 @@ export function IrView({ query }: IrViewProps) {
           value={sections}
           onChange={(e) => setSections(e.target.value as ExplainSections)}
         >
-          <option value="plan">plan</option>
-          <option value="all">everything</option>
+          <option value="ir">IR</option>
+          <option value="all">IR and execution</option>
         </select>
       </div>
       <div className="relative min-h-0 flex-1" data-testid="ir-view">
         {!hasQuery && (
-          <div className="p-6 text-sm text-muted">Run a query to see its plan.</div>
+          <div className="p-6 text-sm text-muted">Run a query to see its IR.</div>
         )}
         {loading && (
           <div className="p-4 text-sm text-muted">Explaining query…</div>

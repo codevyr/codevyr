@@ -3,14 +3,14 @@
  *
  * A query that failed or was refused is still explained: the answer has the
  * status the other formats give the error (400, 504, …) and the explanation
- * as its body, the plan as far as the engine got and then `error:`. That is
- * text to show, not a failed request. Only a body that is not an
- * explanation (an unknown parameter, a response too large) or no body at all
- * is an error.
+ * as its body: its IR, the execution as far as the engine got, and then
+ * `error:`. That is text to show, not a failed request. Only a body that is
+ * not an explanation (an unknown parameter, a response too large) or no body
+ * at all is an error.
  */
 
-/** How an explanation starts: the whole one, the plan sections, or a refusal. */
-const EXPLANATION_STARTS = ['askl explain\n', 'statements:\n', 'error:\n'];
+/** How an explanation starts: the whole one, the IR part, or a refusal. */
+const EXPLANATION_STARTS = ['askl explain\n', '== IR ==\n', 'error:\n'];
 
 /** Whether a response body is an explanation. */
 export function isExplanation(body: string): boolean {

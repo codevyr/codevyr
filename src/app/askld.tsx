@@ -95,11 +95,12 @@ export function fetchQueryMarkdown(query: string, projection: Projection): Promi
 }
 
 /**
- * Which sections of the engine's explanation to ask for: the plan only
- * (`statements:`, `plan:`, `where SQL ends:`, `compiled:`, and the error of
- * a query that failed) or all of it.
+ * Which parts of the engine's explanation to ask for: the IR part alone
+ * (`== IR ==`, computed from the query without running it; a query that
+ * does not parse or is refused is its error alone) or all of it, the IR and
+ * the execution (and the error of a query that failed).
  */
-export type ExplainSections = 'plan' | 'all';
+export type ExplainSections = 'ir' | 'all';
 
 /**
  * Build the query string for an explain request: the graph request's
