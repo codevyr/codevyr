@@ -270,7 +270,7 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                     label: 'some',
                     kind: monaco.languages.CompletionItemKind.Keyword,
                     insertText: 'some ',
-                    detail: 'in front of a statement in braces: a condition on its parent, whatever it names (`"main" { some writes data }`)',
+                    detail: 'in front of a statement in braces: makes the statement required, whatever it names (`"main" { some writes data }`)',
                     range: range,
                 },
                 {
@@ -358,7 +358,7 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                     kind: monaco.languages.CompletionItemKind.Keyword,
                     insertText: 'forced "${1:name}"',
                     insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                    detail: 'statement word: draw the line from the parent yourself; no condition, and no relationship word beside it (say what the line states in `forced( … )`)',
+                    detail: 'statement word: draw the line from the parent yourself; the line requires nothing; no relationship word beside it (say what the line states in `forced( … )`)',
                     range: range,
                 },
                 {
@@ -454,7 +454,7 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                     kind: monaco.languages.CompletionItemKind.Function,
                     insertText: 'unnest',
                     insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                    detail: 'modifier: folded symbols take part in a statement that names nothing, a listing or one between two names (never changes what a relationship means)',
+                    detail: 'modifier: folded symbols take part in a statement that names nothing, optional or between two names (never changes what a relationship means)',
                     range: range,
                 },
                 {
@@ -673,9 +673,10 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                         { value: '**some** (in front of a statement in braces)' },
                         {
                             value:
-                                'A child that names a start (a name, a glob, a source) is a condition on its ' +
-                                'parent; any other child only lists what the parent relates to. `some` makes a ' +
-                                'child a condition whatever it names: `"main" { some writes data }` is main only ' +
+                                'A child that names a start (a name, a glob, a source) is required: the parent ' +
+                                'is kept only if it relates to it. Any other child is optional: it only lists what ' +
+                                'the parent relates to. `some` makes a child required whatever it names: ' +
+                                '`"main" { some writes data }` is main only ' +
                                 'if it writes some data. It tests the line its own statement names. On a ' +
                                 'top-level statement it is an error: there is no parent.',
                         },
@@ -689,7 +690,7 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                         {
                             value:
                                 '`"p" { forced "x" }` draws a line from p to x, whether or not the index has one: ' +
-                                'no condition on either end. `forced(calls and writes) "x"` says what the line states. ' +
+                                'it requires nothing of either end. `forced(calls and writes) "x"` says what the line states. ' +
                                 'A relationship word beside it is refused (`calls forced "x"`: write ' +
                                 '`forced(calls) "x"`), and a `context` relationship of the block does not reach it.',
                         },
