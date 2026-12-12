@@ -2,8 +2,46 @@
 // ID: 'askl'
 import * as monaco from 'monaco-editor';
 
+/**
+ * THE WORDS OF THE LANGUAGE, as the engine (askld) has them, one list per
+ * place a word stands. The tokenizer's rules are built from these lists and
+ * from nothing else, so a word the engine gains or drops is one line here
+ * (and one in the test that lists them, `monaco-askl-language.test.ts`).
+ */
+export const ASKL_WORDS = {
+    /**
+     * The words a statement writes: the grammar's own (`askl.pest`:
+     * `forced_kw`, `hide_kw`, `unhide_kw`, `any_kw`) and the builder's
+     * (`verb/generic/mod.rs`, each word's `NAME`).
+     */
+    statement: [
+        'func', 'file', 'mod', 'dir', 'type', 'data', 'macro', 'field', 'method', 'any',
+        'all', 'quiet', 'some', 'symbol', 'context', 'limits', 'unnest', 'nested',
+        'hide', 'unhide', 'forced', 'project', 'package', 'label', 'use',
+        'loc', 'search', 'layer', 'ephemeral_symbol', 'ephemeral_instance', 'ephemeral_ref',
+    ],
+    /** Each says how its statement is reached from its parent (`Word::ALL`, `relationship.rs`). */
+    relationship: ['has', 'refs', 'declares', 'holds', 'calls', 'writes', 'takes', 'reads'],
+    /** Over tests (`or_kw`, `and_kw`, `not_kw`). Not verbs: a `(` after them is a group. */
+    logical: ['or', 'and', 'not'],
+    /** `union` between sources, `where` before the tests that filter a source (`union_kw`, `where_kw`). */
+    source: ['union', 'where'],
+    /** The kinds `any( … )` cancels (`build_any_kind`, `verb/hiding.rs`). */
+    kind: ['type', 'project', 'package', 'relationship'],
+    /** Argument literals (`boolean`). */
+    literal: ['true', 'false'],
+} as const satisfies Record<string, readonly string[]>;
+
 /** The relationship words: each says how its statement is reached from its parent. */
-const RELATIONSHIP_WORDS = ['has', 'refs', 'declares', 'holds', 'calls', 'writes', 'takes', 'reads'];
+const RELATIONSHIP_WORDS: readonly string[] = ASKL_WORDS.relationship;
+
+/**
+ * A rule's pattern for any of `words`, guarded by `\b` like the grammar's
+ * `!XID_CONTINUE` (so `order` stays an identifier), then by `guard`.
+ */
+function anyWord(words: readonly string[], guard = ''): RegExp {
+    return new RegExp(`(?:${words.join('|')})\\b${guard}`);
+}
 
 export function registerAskl(monaco: typeof import('monaco-editor')) {
     const languageId = 'askl';
@@ -103,10 +141,10 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                 // the grammar's !XID_CONTINUE, so `order` stays an ident),
                 // `union` between sources, and `where` before the tests that
                 // filter a source. Not verbs: a `(` after them is a group.
-                [/(?:or|and|not|union|where)\b/, 'keyword.operator'],
+                [anyWord([...ASKL_WORDS.logical, ...ASKL_WORDS.source]), 'keyword.operator'],
 
-                // Known verb names (without @)
-                [/(?:func|file|mod|dir|type|data|macro|field|method|all|quiet|some|context|unhide|hide|package|project|forced|label|use|has|refs|declares|holds|calls|writes|takes|reads|unnest|any|loc|search|layer|ephemeral_symbol|ephemeral_instance|ephemeral_ref)\b/, {
+                // The words of a statement (without @)
+                [anyWord([...ASKL_WORDS.statement, ...ASKL_WORDS.relationship]), {
                     token: 'keyword', next: '@maybeCall',
                 }],
 
@@ -133,17 +171,17 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
             // and the bare words of `forced(calls and writes)`
             inCall: [
                 { include: '@whitespace' },
-                [/(?:and|or|not)\b/, 'keyword.operator'],
-                [/(?:has|refs|declares|holds|calls|writes|takes|reads)\b(?!\s*=)/, 'keyword'],
+                [anyWord(ASKL_WORDS.logical), 'keyword.operator'],
+                [anyWord(ASKL_WORDS.relationship, '(?!\\s*=)'), 'keyword'],
                 // The kind in `any(type)`: a bare word, never a verb with
                 // its own arguments (`package("x")` inside `hide( … )`).
-                [/(?:type|project|package|relationship)\b(?!\s*[=(])/, 'keyword'],
+                [anyWord(ASKL_WORDS.kind, '(?!\\s*[=(])'), 'keyword'],
                 // Named argument: ident = <value>
                 [/@ident(?=\s*=)/, 'variable', '@namedArg'],
                 // Booleans before the generic ident rule, and guarded by \b
                 // like the grammar's !XID_CONTINUE, so `trueish` is not a
                 // keyword followed by junk.
-                [/(?:true|false)\b/, 'keyword'],
+                [anyWord(ASKL_WORDS.literal), 'keyword'],
                 // 64-bit integer literal, optional sign
                 [/-?\d+/, 'number'],
                 // Typed string prefixes: g"..." glob, others invalid
@@ -160,7 +198,7 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                 [/=/, 'delimiter'],
                 { include: '@whitespace' },
                 // Primitive literals (see inCall)
-                [/(?:true|false)\b/, { token: 'keyword', next: '@pop' }],
+                [anyWord(ASKL_WORDS.literal), { token: 'keyword', next: '@pop' }],
                 [/-?\d+/, { token: 'number', next: '@pop' }],
                 // Typed string prefixes: g"..." glob, others invalid
                 [/g(?=\")/, 'type'],

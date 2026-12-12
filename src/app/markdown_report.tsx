@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { BeforeMount, Editor, OnMount } from '@monaco-editor/react';
 import { fetchQueryMarkdown, Projection } from './askld';
+import type { QueryRun } from './lib/query_run';
 
 /**
  * Renders the report text in a read-only Monaco editor. The report is
@@ -53,13 +54,13 @@ export function MarkdownView({
 }
 
 export interface MarkdownReportProps {
-  /** The last successfully-run query (may be empty before the first run). */
-  query: string;
+  /** The last successful run (`NO_RUN` before the first). */
+  run: QueryRun;
 }
 
-/** A completed fetch, tagged with the query/projection it was fetched for. */
+/** A completed fetch, tagged with the run/projection it was fetched for. */
 interface Report {
-  query: string;
+  run: QueryRun;
   projection: Projection;
   content: string;
   error: string;
@@ -68,13 +69,14 @@ interface Report {
 /**
  * Shows the backend-rendered markdown report for the current query — the exact
  * output an AI agent gets from the MCP. Fetches lazily when mounted and whenever
- * the query or projection changes.
+ * the run or projection changes: a run of the same text again is asked again
+ * (the index or the server may have changed).
  */
-export function MarkdownReport({ query }: MarkdownReportProps) {
+export function MarkdownReport({ run }: MarkdownReportProps) {
   const [projection, setProjection] = useState<Projection>('signature');
   const [report, setReport] = useState<Report | null>(null);
 
-  const hasQuery = query.trim().length > 0;
+  const hasQuery = run.text.trim().length > 0;
 
   useEffect(() => {
     if (!hasQuery) {
@@ -82,12 +84,12 @@ export function MarkdownReport({ query }: MarkdownReportProps) {
     }
 
     let cancelled = false;
-    fetchQueryMarkdown(query, projection)
+    fetchQueryMarkdown(run.text, projection)
       .then(async (res) => {
         const text = await res.text();
         if (cancelled) return;
         setReport({
-          query,
+          run,
           projection,
           content: res.ok ? text : '',
           error: res.ok ? '' : text || `Request failed (${res.status})`,
@@ -97,18 +99,18 @@ export function MarkdownReport({ query }: MarkdownReportProps) {
         if (cancelled || (err instanceof DOMException && err.name === 'AbortError')) {
           return;
         }
-        setReport({ query, projection, content: '', error: String(err) });
+        setReport({ run, projection, content: '', error: String(err) });
       });
 
     return () => {
       cancelled = true;
     };
-  }, [query, projection, hasQuery]);
+  }, [run, projection, hasQuery]);
 
   // Derive loading from whether the stored report matches the current inputs,
   // rather than tracking a 'loading' status with a synchronous setState in the
   // effect (which triggers cascading renders).
-  const current = report && report.query === query && report.projection === projection ? report : null;
+  const current = report && report.run === run && report.projection === projection ? report : null;
   const loading = hasQuery && !current;
 
   return (

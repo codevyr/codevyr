@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { registerAskl } from './monaco-askl-language';
+import { ASKL_WORDS, registerAskl } from './monaco-askl-language';
 
 type Rule = [RegExp, unknown, ...unknown[]] | { include: string };
 
@@ -430,5 +430,72 @@ describe('askl language: the order of hiding words, forced and unnest (L4b)', ()
     expect(detail).toContain('optional or between two names');
     expect(detail).toContain('names nothing');
     expect(detail).toContain('folded');
+  });
+});
+
+describe('askl language: the editor colours every word of the engine, and no other', () => {
+  // The words of the language as the engine (askld) has them, written out
+  // here so that a word the engine gains or drops is one line in this test
+  // and one in `ASKL_WORDS`:
+  //  - statement: the grammar's own words (`askl.pest`: forced_kw, hide_kw,
+  //    unhide_kw, any_kw) and the builder's (`verb/generic/mod.rs`, each
+  //    word's `NAME`);
+  //  - relationship: `Word::ALL` in `relationship.rs`;
+  //  - logical, source: or_kw, and_kw, not_kw; union_kw, where_kw;
+  //  - kind: what `any( … )` cancels (`build_any_kind`, `verb/hiding.rs`);
+  //  - literal: `boolean` in `askl.pest`.
+  const ENGINE = {
+    statement: [
+      'all', 'any', 'context', 'data', 'dir', 'ephemeral_instance', 'ephemeral_ref',
+      'ephemeral_symbol', 'field', 'file', 'forced', 'func', 'hide', 'label', 'layer',
+      'limits', 'loc', 'macro', 'method', 'mod', 'nested', 'package', 'project', 'quiet',
+      'search', 'some', 'symbol', 'type', 'unhide', 'unnest', 'use',
+    ],
+    relationship: ['calls', 'declares', 'has', 'holds', 'reads', 'refs', 'takes', 'writes'],
+    logical: ['and', 'not', 'or'],
+    source: ['union', 'where'],
+    kind: ['package', 'project', 'relationship', 'type'],
+    literal: ['false', 'true'],
+  };
+  const sorted = (words: readonly string[] | undefined) => [...(words ?? [])].sort();
+
+  it('lists the engine\'s words, each list in one place', () => {
+    expect(ASKL_WORDS).toBeDefined();
+    for (const [group, words] of Object.entries(ENGINE)) {
+      expect(sorted(ASKL_WORDS?.[group as keyof typeof ENGINE]), group).toEqual(words);
+    }
+    expect(Object.keys(ASKL_WORDS ?? {}).sort()).toEqual(Object.keys(ENGINE).sort());
+  });
+
+  it('colours each word where it stands', () => {
+    const { tokenizer } = capture();
+    for (const word of [...ENGINE.statement, ...ENGINE.relationship]) {
+      expect(tokenOf(tokenizer!, 'root', `${word} `), word).toBe('keyword');
+      // Guarded by \b like the grammar's !XID_CONTINUE.
+      expect(String(tokenOf(tokenizer!, 'root', `${word}x`)), `${word}x`).not.toMatch(/^keyword/);
+    }
+    for (const word of [...ENGINE.logical, ...ENGINE.source]) {
+      expect(tokenOf(tokenizer!, 'root', `${word} `), word).toBe('keyword.operator');
+    }
+    for (const word of ENGINE.logical) {
+      expect(tokenOf(tokenizer!, 'inCall', `${word} `), word).toBe('keyword.operator');
+    }
+    for (const word of [...ENGINE.relationship, ...ENGINE.kind, ...ENGINE.literal]) {
+      expect(tokenOf(tokenizer!, 'inCall', `${word})`), word).toBe('keyword');
+    }
+  });
+
+  it('colours `symbol`, `nested` and `limits` as in the engine\'s examples', () => {
+    const { tokenizer } = capture();
+    expect(tokenOf(tokenizer!, 'root', 'symbol { }')).toBe('keyword');
+    expect(tokenOf(tokenizer!, 'root', 'nested }')).toBe('keyword');
+    expect(tokenOf(tokenizer!, 'root', 'limits(symbols=5)')).toBe('keyword');
+  });
+
+  it('colours none of the words the language dropped', () => {
+    const { tokenizer } = capture();
+    for (const word of ['filter', 'select', 'inherit', 'ignore', 'preamble', 'derive', 'scope']) {
+      expect(String(tokenOf(tokenizer!, 'root', `${word} `)), word).not.toMatch(/^keyword/);
+    }
   });
 });

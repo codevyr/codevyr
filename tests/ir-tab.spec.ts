@@ -435,3 +435,35 @@ test('a failed run shows its IR, and under IR and execution the IR then the erro
     [FAILING, 'all'],
   ]);
 });
+
+test('running the same text again asks again and shows the new answer', async ({ page }) => {
+  const explained = await mockQuery(page);
+  // A route added later is asked first: the explain request answers with the
+  // number of the answer, as an engine whose index changed between the runs
+  // would answer differently.
+  let answers = 0;
+  await page.route('**/query**', async (route) => {
+    const request = route.request();
+    if (new URL(request.url()).searchParams.get('format') !== 'explain') {
+      await route.fallback();
+      return;
+    }
+    answers += 1;
+    explained.push(request);
+    await route.fulfill({
+      status: 200,
+      contentType: 'text/plain',
+      headers: { 'Access-Control-Allow-Origin': '*' },
+      body: IR.replace('core %1', `core %1 answer=${answers}`),
+    });
+  });
+  await loadApp(page);
+  await run(page, GOOD);
+  await openIrTab(page);
+  const view = page.getByTestId('ir-view');
+  await expect(view).toContainText('answer=1');
+
+  await run(page, GOOD);
+  await expect(view).toContainText('answer=2');
+  expect(explained.map((r) => r.postData())).toEqual([GOOD, GOOD]);
+});

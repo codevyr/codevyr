@@ -14,9 +14,22 @@ pnpm dev
 
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+You can start editing the page by modifying `src/app/page.tsx`. The page auto-updates as you edit the file.
 
 This project uses [`next/font`](https://nextjs.org/docs/basic-features/font-optimization) to automatically optimize and load Inter, a custom Google Font.
+
+## Tests
+
+```bash
+npm run lint          # ESLint
+npx tsc --noEmit      # type check
+npx vitest run        # unit tests: src/**/*.test.ts (Vitest, not Jest)
+npx playwright test   # end-to-end tests in tests/, Chromium, against a dev server on port 3100
+```
+
+The Playwright in `node_modules` runs the browser revision it was built for;
+where browsers come from nix (`PLAYWRIGHT_BROWSERS_PATH`), its version must be
+the nix one's.
 
 ## Learn More
 

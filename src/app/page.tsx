@@ -21,6 +21,7 @@ import { useCodeTabs } from './lib/use_code_tabs';
 import { copyToClipboard } from './lib/clipboard';
 import { saveQueryToFile, openQueryFromFile } from './lib/file_io';
 import { useInteractionMode, type InteractionMode } from './lib/use_interaction_mode';
+import { NO_RUN, nextRun, type QueryRun } from './lib/query_run';
 
 
 const CODE_TABSET_ID = "code-tabset";
@@ -149,9 +150,17 @@ export default function Home() {
   );
 
   const [problems, setProblems] = useState<Problem[]>([]);
-  const [lastRunQuery, setLastRunQuery] = useState('');
-  // The last query the engine answered, failed or not (the IR tab's).
-  const [lastExecutedQuery, setLastExecutedQuery] = useState('');
+  // The last successful run (the Report tab's) and the last run the engine
+  // answered, failed or not (the IR tab's). Runs, not texts: running the
+  // same text again asks the tabs again.
+  const [lastRun, setLastRun] = useState<QueryRun>(NO_RUN);
+  const [lastExecuted, setLastExecuted] = useState<QueryRun>(NO_RUN);
+  const handleQueryRun = useCallback((text: string) => {
+    setLastRun((previous) => nextRun(previous, text));
+  }, []);
+  const handleQueryExecuted = useCallback((text: string) => {
+    setLastExecuted((previous) => nextRun(previous, text));
+  }, []);
   const editorHandleRef = useRef<EditorHandle | null>(null);
   const graphViewerRef = useRef<GraphViewerHandle>(null);
   const [shareStatus, setShareStatus] = useState<ShareStatus>('idle');
@@ -390,8 +399,8 @@ export default function Home() {
             query={query}
             onGraphChange={setQueryGraph}
             onProblemsChange={handleProblemsChange}
-            onQueryRun={setLastRunQuery}
-            onQueryExecuted={setLastExecutedQuery}
+            onQueryRun={handleQueryRun}
+            onQueryExecuted={handleQueryExecuted}
           />
         );
       case "file-explorer":
@@ -424,13 +433,13 @@ export default function Home() {
       case PROBLEMS_TAB_ID:
         return <Problems problems={problems} onSelectProblem={handleProblemSelect} />;
       case "markdown-report":
-        return <MarkdownReport query={lastRunQuery} />;
+        return <MarkdownReport run={lastRun} />;
       case "ir-view":
-        return <IrView query={lastExecutedQuery} />;
+        return <IrView run={lastExecuted} />;
       default:
         return null;
     }
-  }, [activeFileId, activeFileNonce, autoMerge, codeTabs, codeTabsRef, effectiveMode, ensureFileContent, explorerReveal, fileContents, fileTreeCache, handleOpenFileFromExplorer, handleProblemSelect, handleProblemsChange, handleRevealDirectory, handleRevealQueryRange, handleSelectFile, lastExecutedQuery, lastRunQuery, panOnDrag, problems, query, queryGraph, registerObject, selectionOnDrag]);
+  }, [activeFileId, activeFileNonce, autoMerge, codeTabs, codeTabsRef, effectiveMode, ensureFileContent, explorerReveal, fileContents, fileTreeCache, handleOpenFileFromExplorer, handleProblemSelect, handleProblemsChange, handleQueryExecuted, handleQueryRun, handleRevealDirectory, handleRevealQueryRange, handleSelectFile, lastExecuted, lastRun, panOnDrag, problems, query, queryGraph, registerObject, selectionOnDrag]);
 
   return (
     <main className="flex h-full flex-col">

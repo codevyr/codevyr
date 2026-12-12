@@ -5,16 +5,17 @@ import type { editor as MonacoEditor } from 'monaco-editor';
 import { ExplainSections, fetchQueryExplanation } from './askld';
 import { readExplanation, splitLegend } from './lib/explanation';
 import { MarkdownView } from './markdown_report';
+import type { QueryRun } from './lib/query_run';
 import { EXPLAIN_LANGUAGE, registerExplain, setExplanationLegend } from './monaco-explain-language';
 
 export interface IrViewProps {
-  /** The last executed query, failed or not (empty before the first run). */
-  query: string;
+  /** The last run the engine answered, failed or not (`NO_RUN` before the first). */
+  run: QueryRun;
 }
 
-/** A completed fetch, tagged with the query/sections it was fetched for. */
+/** A completed fetch, tagged with the run/sections it was fetched for. */
 interface Explained {
-  query: string;
+  run: QueryRun;
   sections: ExplainSections;
   content: string;
   error: string;
@@ -25,17 +26,18 @@ interface Explained {
  * explanation (`format=explain&sections=ir`, computed from the query
  * without running it), or with Detail set to IR and execution the whole
  * explanation (`sections=all`). Fetches lazily when mounted and whenever
- * the query or the detail changes. A query that failed is explained too:
- * its IR, and under IR and execution the execution as far as the engine
- * got, then the error. The engine ends the explanation with its legend
+ * the run or the detail changes: a run of the same text again is asked
+ * again (the index or the server may have changed). A query that failed
+ * is explained too: its IR, and under IR and execution the execution as
+ * far as the engine got, then the error. The engine ends the explanation with its legend
  * (`legend=true`): the tab shows the text without it, and the legend's
  * sentence of a token on hover.
  */
-export function IrView({ query }: IrViewProps) {
+export function IrView({ run }: IrViewProps) {
   const [sections, setSections] = useState<ExplainSections>('ir');
   const [explained, setExplained] = useState<Explained | null>(null);
 
-  const hasQuery = query.trim().length > 0;
+  const hasQuery = run.text.trim().length > 0;
 
   useEffect(() => {
     if (!hasQuery) {
@@ -43,28 +45,28 @@ export function IrView({ query }: IrViewProps) {
     }
 
     let cancelled = false;
-    fetchQueryExplanation(query, sections)
+    fetchQueryExplanation(run.text, sections)
       .then(async (res) => {
         const text = await res.text();
         if (cancelled) return;
-        setExplained({ query, sections, ...readExplanation(res.ok, res.status, text) });
+        setExplained({ run, sections, ...readExplanation(res.ok, res.status, text) });
       })
       .catch((err: unknown) => {
         if (cancelled || (err instanceof DOMException && err.name === 'AbortError')) {
           return;
         }
-        setExplained({ query, sections, content: '', error: String(err) });
+        setExplained({ run, sections, content: '', error: String(err) });
       });
 
     return () => {
       cancelled = true;
     };
-  }, [query, sections, hasQuery]);
+  }, [run, sections, hasQuery]);
 
   // Loading is derived from whether the stored answer matches the current
   // inputs, as in the Report tab.
   const current =
-    explained && explained.query === query && explained.sections === sections ? explained : null;
+    explained && explained.run === run && explained.sections === sections ? explained : null;
   const loading = hasQuery && !current;
 
   return (
