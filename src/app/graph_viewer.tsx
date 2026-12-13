@@ -35,6 +35,8 @@ import {
   useGraphLayout,
 } from './lib/use_graph_layout';
 import { EDGE_LINE_STYLES, edgeLegend, unionStatements, type EdgeLine } from './lib/edge_kinds';
+import { answerSignLabel, type AnswerSign } from './lib/answer_sign';
+import { LuTriangleAlert } from 'react-icons/lu';
 
 export interface GraphViewerHandle {
   centerGraph: () => void;
@@ -58,6 +60,10 @@ export interface GraphProps {
   effectiveMode: InteractionMode;
   panOnDrag: number[];
   selectionOnDrag: boolean;
+  /** What the shown answer says about being partial; null for a whole one. */
+  answerSign?: AnswerSign | null;
+  /** Open the Report, where what cut the answer is listed. */
+  onOpenReport?: () => void;
 }
 
 type ActiveMenu = { kind: 'node' | 'edge'; id: string } | null;
@@ -649,6 +655,28 @@ function GraphLegend({
   );
 }
 
+/**
+ * One line above the graph when the answer it shows is partial: the engine's
+ * sentence, or how many the Report lists. It takes its own row instead of
+ * covering the graph, and it comes and goes only with a new answer. A tap
+ * opens the Report.
+ */
+function AnswerSignLine({ sign, onOpenReport }: { sign: AnswerSign; onOpenReport?: () => void }) {
+  const label = answerSignLabel(sign);
+  return (
+    <button
+      type="button"
+      className="graph-answer-sign"
+      data-testid="graph-answer-sign"
+      title={sign.kind === 'message' ? `${label}\n\nOpen the Report` : 'Open the Report'}
+      onClick={onOpenReport}
+    >
+      <LuTriangleAlert className="graph-answer-sign-icon" aria-hidden="true" />
+      <span className="graph-answer-sign-text">{label}</span>
+    </button>
+  );
+}
+
 export const GraphViewer = forwardRef<GraphViewerHandle, GraphProps>(function GraphViewer({
   graph,
   selectFile,
@@ -661,6 +689,8 @@ export const GraphViewer = forwardRef<GraphViewerHandle, GraphProps>(function Gr
   effectiveMode,
   panOnDrag,
   selectionOnDrag,
+  answerSign,
+  onOpenReport,
 }, ref) {
   const nodeTypes = useMemo(() => ({ graphNode: GraphNodeComponent }), []);
   const edgeTypes = useMemo(() => ({ graphEdge: GraphEdgeComponent }), []);
@@ -904,7 +934,8 @@ export const GraphViewer = forwardRef<GraphViewerHandle, GraphProps>(function Gr
           style={{ display: 'none' }}
         />
       )}
-      <div className="flex-1 relative">
+      {answerSign && <AnswerSignLine sign={answerSign} onOpenReport={onOpenReport} />}
+      <div className="flex-1 min-h-0 relative">
         {search.isOpen && (
           <GraphSearchBar
             query={search.query}

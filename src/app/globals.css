@@ -299,6 +299,46 @@ body {
   background: rgba(219, 234, 254, 0.5);
 }
 
+/* One line above the graph when the answer is partial: the legend's quiet
+   type in the Problems tab's warning tone. Its own row, never over the
+   graph; one line at any width, the whole sentence in its title. */
+.graph-answer-sign {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  width: 100%;
+  min-width: 0;
+  padding: 3px 8px;
+  border: 0;
+  border-bottom: 1px solid #fde68a;
+  background: #fffbeb;
+  font-size: 11px;
+  line-height: 1.5;
+  color: #92400e;
+  text-align: left;
+  cursor: pointer;
+}
+
+.graph-answer-sign:hover,
+.graph-answer-sign:focus-visible {
+  background: #fef3c7;
+}
+
+.graph-answer-sign-icon {
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
+  color: #ca8a04;
+}
+
+.graph-answer-sign-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .edge-hover-does {
   font-size: 0.8rem;
   color: #475569;

@@ -12,6 +12,7 @@ import { Problem } from './problems';
 import { getLineColumnFromOffset } from './lib/offsets';
 import { writeLastQuery } from './lib/last_query';
 import { warningMessage } from './lib/warnings';
+import { answerSign, type AnswerSign } from './lib/answer_sign';
 
 export interface EditorHandle {
     revealRange: (range: IRange) => void;
@@ -28,6 +29,8 @@ interface EditorProps {
     onQueryRun?: (queryText: string) => void;
     /** Fires with the query text each time the engine answers a run, failed or not. */
     onQueryExecuted?: (queryText: string) => void;
+    /** Fires with each answer the graph shows: what it says about being partial. */
+    onAnswerSignChange?: (sign: AnswerSign | null) => void;
 }
 
 /**
@@ -66,6 +69,10 @@ interface RustGraph {
     warnings?: QueryDiagnostic[];
     /** Symbol ids whose out-edge list the server capped (fetch-more). */
     edges_truncated?: Array<string>;
+    /** Some statement had more symbols than its result budget. */
+    truncated?: boolean;
+    /** A read stopped at its limit; a warning says in which statement. */
+    incomplete?: boolean;
 }
 
 interface QueryDiagnostic {
@@ -291,7 +298,7 @@ async function handleQueryFailure(response: Response, monacoInstance: Monaco | n
     }
 }
 
-export const EditorComponent = React.forwardRef<EditorHandle, EditorProps>(function EditorComponent({ query, onGraphChange, onProblemsChange, onQueryRun, onQueryExecuted }: EditorProps, ref) {
+export const EditorComponent = React.forwardRef<EditorHandle, EditorProps>(function EditorComponent({ query, onGraphChange, onProblemsChange, onQueryRun, onQueryExecuted, onAnswerSignChange }: EditorProps, ref) {
     const testCleanupRef = useRef<(() => void) | null>(null);
     const monacoRef = useRef<Monaco | null>(null);
     const editorInstanceRef = useRef<MonacoEditor.IStandaloneCodeEditor | null>(null);
@@ -364,6 +371,7 @@ export const EditorComponent = React.forwardRef<EditorHandle, EditorProps>(funct
                     edges_truncated: new Set(data.edges_truncated ?? []),
                 }
             );
+            onAnswerSignChange?.(answerSign(data));
             onQueryRun?.(queryText);
             clearEditorErrorMarker(monacoRef.current, ed);
             const warningProblems = buildProblemsFromWarnings(data.warnings, queryText);
@@ -373,7 +381,7 @@ export const EditorComponent = React.forwardRef<EditorHandle, EditorProps>(funct
             applyEditorErrorMarker(monacoRef.current, ed, 'Unable to submit query. Please try again.');
             onProblemsChange?.([buildProblem('Unable to submit query. Please try again.', 'error', defaultMarkerRange)]);
         }
-    }, [onGraphChange, onProblemsChange, onQueryRun, onQueryExecuted]);
+    }, [onGraphChange, onProblemsChange, onQueryRun, onQueryExecuted, onAnswerSignChange]);
 
     const runQuery = useCallback((editorInstance?: MonacoEditor.ICodeEditor) => {
         const activeEditor = editorInstance ?? editorInstanceRef.current;

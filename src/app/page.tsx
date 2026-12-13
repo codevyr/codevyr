@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Layout, Model, TabNode, type IJsonModel, Actions } from 'flexlayout-react';
+import { Layout, Model, TabNode, type IJsonModel, Actions, DockLocation } from 'flexlayout-react';
 import 'flexlayout-react/style/light.css';
 import { EditorComponent, EditorHandle } from './editor';
 import { Graph, GraphObject, Node, Edge } from './graph';
@@ -22,12 +22,14 @@ import { copyToClipboard } from './lib/clipboard';
 import { saveQueryToFile, openQueryFromFile } from './lib/file_io';
 import { useInteractionMode, type InteractionMode } from './lib/use_interaction_mode';
 import { NO_RUN, nextRun, type QueryRun } from './lib/query_run';
+import type { AnswerSign } from './lib/answer_sign';
 
 
 const CODE_TABSET_ID = "code-tabset";
 const INFO_TABSET_ID = "info-tabset";
 const CODE_PLACEHOLDER_TAB_ID = "code-placeholder";
 const PROBLEMS_TAB_ID = "problems-tab";
+const REPORT_TAB_ID = "markdown-report";
 
 const initialLayout: IJsonModel = {
   global: { tabEnableDrag: true },
@@ -89,7 +91,7 @@ const initialLayout: IJsonModel = {
               },
               {
                 type: "tab",
-                id: "markdown-report",
+                id: REPORT_TAB_ID,
                 name: "Report",
                 component: "button",
               },
@@ -150,6 +152,8 @@ export default function Home() {
   );
 
   const [problems, setProblems] = useState<Problem[]>([]);
+  // What the answer the graph shows says about being partial (null: whole).
+  const [answerSign, setAnswerSign] = useState<AnswerSign | null>(null);
   // The last successful run (the Report tab's) and the last run the engine
   // answered, failed or not (the IR tab's). Runs, not texts: running the
   // same text again asks the tabs again.
@@ -233,6 +237,21 @@ export default function Home() {
         className: problemCount > 0 ? 'problems-tab-alert' : null,
       })
     );
+  }, [model]);
+
+  // The Report lists what cut the answer. It can be closed: open it again.
+  const handleOpenReport = useCallback(() => {
+    if (!model.getNodeById(REPORT_TAB_ID)) {
+      model.doAction(Actions.addNode(
+        { type: "tab", id: REPORT_TAB_ID, name: "Report", component: "button" },
+        INFO_TABSET_ID,
+        DockLocation.CENTER,
+        -1,
+        true,
+      ));
+      return;
+    }
+    model.doAction(Actions.selectTab(REPORT_TAB_ID));
   }, [model]);
 
   const handleProblemSelect = useCallback((problem: Problem) => {
@@ -401,6 +420,7 @@ export default function Home() {
             onProblemsChange={handleProblemsChange}
             onQueryRun={handleQueryRun}
             onQueryExecuted={handleQueryExecuted}
+            onAnswerSignChange={setAnswerSign}
           />
         );
       case "file-explorer":
@@ -428,18 +448,20 @@ export default function Home() {
             effectiveMode={effectiveMode}
             panOnDrag={panOnDrag}
             selectionOnDrag={selectionOnDrag}
+            answerSign={answerSign}
+            onOpenReport={handleOpenReport}
           />
         );
       case PROBLEMS_TAB_ID:
         return <Problems problems={problems} onSelectProblem={handleProblemSelect} />;
-      case "markdown-report":
+      case REPORT_TAB_ID:
         return <MarkdownReport run={lastRun} />;
       case "ir-view":
         return <IrView run={lastExecuted} />;
       default:
         return null;
     }
-  }, [activeFileId, activeFileNonce, autoMerge, codeTabs, codeTabsRef, effectiveMode, ensureFileContent, explorerReveal, fileContents, fileTreeCache, handleOpenFileFromExplorer, handleProblemSelect, handleProblemsChange, handleQueryExecuted, handleQueryRun, handleRevealDirectory, handleRevealQueryRange, handleSelectFile, lastExecuted, lastRun, panOnDrag, problems, query, queryGraph, registerObject, selectionOnDrag]);
+  }, [activeFileId, activeFileNonce, answerSign, autoMerge, codeTabs, codeTabsRef, effectiveMode, ensureFileContent, explorerReveal, fileContents, fileTreeCache, handleOpenFileFromExplorer, handleOpenReport, handleProblemSelect, handleProblemsChange, handleQueryExecuted, handleQueryRun, handleRevealDirectory, handleRevealQueryRange, handleSelectFile, lastExecuted, lastRun, panOnDrag, problems, query, queryGraph, registerObject, selectionOnDrag]);
 
   return (
     <main className="flex h-full flex-col">
