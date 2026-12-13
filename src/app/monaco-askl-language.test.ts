@@ -499,3 +499,46 @@ describe('askl language: the editor colours every word of the engine, and no oth
     }
   });
 });
+
+describe('askl language: the editor helps with `symbol`, `nested` and `limits`', () => {
+  const { completion, hover } = capture();
+  const suggestions = () => completion!.provideCompletionItems(model(''), position).suggestions;
+  const hoverText = (word: string) =>
+    (hover!.provideHover(model(word), position)?.contents ?? []).map((c) => c.value).join('\n');
+
+  it('completes the three words, `limits` with its arguments', () => {
+    const byLabel = new Map(suggestions().map((s) => [s.label, s]));
+    expect(byLabel.get('symbol')?.insertText).toBe('symbol');
+    expect(byLabel.get('symbol')?.detail).toMatch(/stands for symbols/);
+    expect(byLabel.get('nested')?.insertText).toBe('nested');
+    expect(byLabel.get('nested')?.detail).toMatch(/exactly one structural level/);
+    expect(byLabel.get('limits')?.insertText).toBe('limits(symbols=${1:300})');
+    expect(byLabel.get('limits')?.detail).toMatch(/symbols=N/);
+    expect(byLabel.get('limits')?.detail).toMatch(/listing=M/);
+  });
+
+  it('explains `symbol` on hover: instances by default, the word widens', () => {
+    const text = hoverText('symbol');
+    expect(text).toMatch(/\*\*symbol\*\*/);
+    expect(text).toMatch(/stands for instances/);
+    expect(text).toMatch(/`#a symbol`/);
+  });
+
+  it('explains `nested` and `unnest` on hover as the two traversal words', () => {
+    for (const word of ['nested', 'unnest']) {
+      const text = hoverText(word);
+      expect(text, word).toMatch(new RegExp(`\\*\\*${word}\\*\\*`));
+      expect(text, word).toMatch(/exactly one structural level/);
+      expect(text, word).toMatch(/folded/);
+    }
+  });
+
+  it('explains `limits` on hover: both fields, zero, and a context line', () => {
+    const text = hoverText('limits');
+    expect(text).toMatch(/\*\*limits\*\*/);
+    expect(text).toMatch(/symbols=N/);
+    expect(text).toMatch(/listing=M/);
+    expect(text).toMatch(/`0` means unlimited/);
+    expect(text).toMatch(/context limits\(symbols=300\)/);
+  });
+});

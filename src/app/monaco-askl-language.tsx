@@ -496,6 +496,28 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                     range: range,
                 },
                 {
+                    label: 'nested',
+                    kind: monaco.languages.CompletionItemKind.Function,
+                    insertText: 'nested',
+                    detail: 'modifier: exactly one structural level, folded or not: `file("main.c") { nested }` is the file\'s own declarations',
+                    range: range,
+                },
+                {
+                    label: 'symbol',
+                    kind: monaco.languages.CompletionItemKind.Function,
+                    insertText: 'symbol',
+                    detail: 'modifier: the statement stands for symbols, not instances: its braces may hold of any instance of a symbol (`has func("vfs_read") symbol { … }`)',
+                    range: range,
+                },
+                {
+                    label: 'limits',
+                    kind: monaco.languages.CompletionItemKind.Function,
+                    insertText: 'limits(symbols=${1:300})',
+                    insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+                    detail: 'limits(symbols=N, listing=M): this statement\'s own limits (symbols drawn; rows per node listing); `0` means unlimited',
+                    range: range,
+                },
+                {
                     label: 'any("name")',
                     kind: monaco.languages.CompletionItemKind.Function,
                     insertText: 'any("${1:name}")',
@@ -731,6 +753,52 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                                 'it requires nothing of either end. `forced(calls and writes) "x"` says what the line states. ' +
                                 'A relationship word beside it is refused (`calls forced "x"`: write ' +
                                 '`forced(calls) "x"`), and a `context` relationship of the block does not reach it.',
+                        },
+                    ],
+                };
+            }
+            if (word.word === 'symbol') {
+                return {
+                    contents: [
+                        { value: '**symbol** (statement word)' },
+                        {
+                            value:
+                                'A statement stands for instances: the conditions in its braces must hold of one ' +
+                                'instance (a declaration in a header and a definition in a source file are two). ' +
+                                'Marked `symbol`, it stands for symbols, and its braces may hold of any instance of ' +
+                                'one: `file("fs.h") { has func("vfs_read") symbol { "rw_verify_area" } }` keeps the ' +
+                                'header although the call is in the definition. On a label use, `#a symbol` stands ' +
+                                'for the symbols of the instances the label found.',
+                        },
+                    ],
+                };
+            }
+            if (word.word === 'nested' || word.word === 'unnest') {
+                return {
+                    contents: [
+                        { value: `**${word.word}** (traversal word)` },
+                        {
+                            value:
+                                'What a statement in braces lists of what its parent contains. By default: every ' +
+                                'descendant at any depth, except folded (macro-generated) symbols. `nested`: exactly ' +
+                                'one structural level, folded or not (`file("main.c") { nested }` is the file\'s own ' +
+                                'declarations). `unnest`: every descendant, folded ones too. Neither changes what a ' +
+                                'relationship means.',
+                        },
+                    ],
+                };
+            }
+            if (word.word === 'limits') {
+                return {
+                    contents: [
+                        { value: '**limits** (statement word)' },
+                        {
+                            value:
+                                '`limits(symbols=N, listing=M)` sets the limits of the statement it is written on: ' +
+                                '`symbols`, how many distinct symbols it draws; `listing`, how many rows any one ' +
+                                'listing of a node holds (its instances, its lines out). At least one is given; ' +
+                                '`0` means unlimited. On a `context` line it holds for the block: ' +
+                                '`mod("amdgpu") { context limits(symbols=300); func }`.',
                         },
                     ],
                 };

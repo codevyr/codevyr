@@ -22,8 +22,8 @@ This project uses [`next/font`](https://nextjs.org/docs/basic-features/font-opti
 
 ```bash
 npm run lint          # ESLint
-npx tsc --noEmit      # type check
-npx vitest run        # unit tests: src/**/*.test.ts (Vitest, not Jest)
+npm run typecheck     # type check (tsc --noEmit)
+npm test              # unit tests: src/**/*.test.ts (Vitest, not Jest)
 npx playwright test   # end-to-end tests in tests/, Chromium, against a dev server on port 3100
 ```
 
