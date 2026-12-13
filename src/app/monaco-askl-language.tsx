@@ -32,8 +32,151 @@ export const ASKL_WORDS = {
     literal: ['true', 'false'],
 } as const satisfies Record<string, readonly string[]>;
 
+/**
+ * What the editor colours that is no word of the language: an argument of
+ * `any( … )` (`relationship`) and the values `true` and `false`. Every other
+ * word of `ASKL_WORDS` is offered by completion and explained on hover; the
+ * test walks the lists, so a word added there without either fails it.
+ */
+export const NOT_WORDS = ['relationship', 'true', 'false'] as const;
+
 /** The relationship words: each says how its statement is reached from its parent. */
 const RELATIONSHIP_WORDS: readonly string[] = ASKL_WORDS.relationship;
+
+/**
+ * The type words but `any`, `field` and `method` (completed with a name):
+ * what each selects (the docs' "Type Selectors" sections) and an example of
+ * the bare word as a test, from the same section.
+ */
+const TYPE_WORDS: Record<string, { selects: string; bare: string }> = {
+    func: { selects: 'Function symbols.', bare: 'file("/main.go") { func }' },
+    type: { selects: 'Type symbols (structs, interfaces, type declarations).', bare: 'mod("net/http") { type }' },
+    data: { selects: 'Data symbols (package-level variables and constants).', bare: 'mod("config") { data }' },
+    macro: { selects: 'Macro symbols (C/C++ preprocessor `#define` directives).', bare: 'func("main") { macro }' },
+    mod: { selects: 'Module/package symbols.', bare: 'mod("pkg") { func }' },
+    file: { selects: 'File symbols.', bare: 'dir("/src") { file }' },
+    dir: { selects: 'Directory symbols.', bare: 'dir("/") { file }' },
+};
+
+/** What a type word says it is in its completion: its selection, lower-cased, without the full stop. */
+function typeWordDetail(word: string): string {
+    const what = TYPE_WORDS[word].selects.replace(/\.$/, '');
+    return `type word: ${what[0].toLowerCase()}${what.slice(1)}; bare, a test of its statement (\`{ ${word} }\`); ` +
+        `with a name, a start (\`${word}("name")\`)`;
+}
+
+/** The hover of a type word: what it selects, then its two forms. */
+function typeWordHover(word: string, selects: string, bare: string): string {
+    return `${selects} Bare, it is a test of the statement it is written in, and no other: \`${bare}\`. ` +
+        `With a name, it names a start: \`${word}("handler")\`. \`all where ${word}\` lists every one (budget-bounded).`;
+}
+
+/**
+ * The hovers that are one title and one text, by word. The other words'
+ * hovers are written out in the provider below.
+ */
+const WORD_HOVERS: Record<string, { title: string; text: string }> = {
+    ...Object.fromEntries(
+        Object.entries(TYPE_WORDS).map(([word, { selects, bare }]) => [
+            word,
+            {
+                title: `**${word}** (type word)`,
+                text:
+                    typeWordHover(word, selects, bare) +
+                    (word === 'type' ? ' In `any(type)`, the kind whose setting `any` cancels.' : ''),
+            },
+        ]),
+    ),
+    field: {
+        title: '**field** (type word)',
+        text:
+            'Field symbols: struct members that act as function pointer dispatch points (C), or interface ' +
+            'method signatures (Go); `method` is the same word. `field("read")` matches any field whose last ' +
+            'component is read, `field("file_operations.read")` the one; bare, a test: ' +
+            '`type("file_operations") { has field }`.',
+    },
+    method: {
+        title: '**method** (type word)',
+        text:
+            'The same word as `field`: field symbols, struct members that act as dispatch points (C) or ' +
+            'interface method signatures (Go): `method("Read")`.',
+    },
+    project: {
+        title: '**project** (test)',
+        text:
+            'Keeps the symbols of one project: `project("myproject") "main" {}` is main from myproject, and what ' +
+            'it relates to from any project; `context project("myproject"); "main" {}` is everything from ' +
+            'myproject. Which projects a query sees at all is set by the request, not the query.',
+    },
+    package: {
+        title: '**package** (test)',
+        text:
+            'Keeps only symbols strictly under a package path: `package("k8s.io/klog") "main" {}`. Written on a ' +
+            'statement it filters that statement; on a `context` line every statement of its block; ' +
+            '`hide(package(…))` leaves a package out.',
+    },
+    loc: {
+        title: '**loc** (source)',
+        text:
+            'The code at one line, as a start: `loc("main.c", 42)` (the path matches as a suffix; the line is a ' +
+            'bare integer from 1), `loc("main.c", 42, project="linux")`. `loc("drm_drv.c", 120) { func }` is what ' +
+            'that line\'s code calls.',
+    },
+    search: {
+        title: '**search** (source)',
+        text:
+            'The matches of a literal in the indexed source text, no regex: `search("TODO") where project("linux")`. ' +
+            '`search(query, case="smart", whole_word=false, limit=500)`; the query has at least 3 characters, the ' +
+            'limit holds per project. Search is literal, so join two with `union`: ' +
+            '`search("kmalloc") union search("kzalloc")`.',
+    },
+    layer: {
+        title: '**layer** (source)',
+        text:
+            'The symbols a layer literal makes: `layer { … }` builds rows from the `ephemeral_symbol`, ' +
+            '`ephemeral_instance` and `ephemeral_ref` in its braces, for this query only: ' +
+            '`layer { ephemeral_symbol(name="foo", project_id=1, symbol_type=1) }`.',
+    },
+    ephemeral_symbol: {
+        title: '**ephemeral_symbol** (layer literal)',
+        text:
+            'Inside `layer { … }` only: a symbol on the query\'s own layer, ' +
+            '`ephemeral_symbol(name="foo", project_id=1, symbol_type=1)`.',
+    },
+    ephemeral_instance: {
+        title: '**ephemeral_instance** (layer literal)',
+        text:
+            'Inside `layer { … }` only: an instance of a symbol, ' +
+            '`ephemeral_instance(symbol_id=1, object_id=1, start=100, end=200, instance_type=1)`; ' +
+            '`symbol_id="@x"` makes one for each symbol an earlier statement\'s label `x` holds.',
+    },
+    ephemeral_ref: {
+        title: '**ephemeral_ref** (layer literal)',
+        text:
+            'Inside `layer { … }` only: a reference from an object to a symbol, ' +
+            '`ephemeral_ref(to_symbol=4, from_object=1, start=915, end=916)`.',
+    },
+    label: {
+        title: '**label** (statement word)',
+        text:
+            '`label("name")`, or `@name` for short, labels the statement it is written on, for the statements ' +
+            'after it to use: `@handlers "handler" {}; "main" { #handlers }`. A `context` line holds none.',
+    },
+    use: {
+        title: '**use** (source)',
+        text:
+            '`use("name")`, or `#name` for short, is what the statement labelled `name` selected, a source: ' +
+            '`"main" { use("handlers") }`, `#handlers where project("backend")`. Only the statements after the ' +
+            'one that defines the label use it.',
+    },
+    not: {
+        title: '**not** (operator)',
+        text:
+            'The test after it does not hold: `all where func and not g"test_*"`. It takes a test, never a ' +
+            'source (`not #x` is an error), and binds tighter than `and` and `or`. Beside a name it is joined ' +
+            'with `and`: `"main" and not "x"`.',
+    },
+};
 
 /**
  * A rule's pattern for any of `words`, guarded by `\b` like the grammar's
@@ -356,7 +499,7 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                     kind: monaco.languages.CompletionItemKind.Function,
                     insertText: 'project("${1:name}")',
                     insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                    detail: 'verb',
+                    detail: 'test: the symbols of one project; on a `context` line, every statement of its block',
                     range: range,
                 },
                 {
@@ -364,7 +507,7 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                     kind: monaco.languages.CompletionItemKind.Function,
                     insertText: 'label("${1:name}")',
                     insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                    detail: 'verb',
+                    detail: 'statement word: labels the statement for the statements after it (`@name` for short)',
                     range: range,
                 },
                 {
@@ -549,6 +692,46 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                     detail: 'source: full-text search over indexed source content (literal, no regex); join with `union`',
                     range: range,
                 },
+                {
+                    label: 'layer',
+                    kind: monaco.languages.CompletionItemKind.Function,
+                    insertText: 'layer { ${1:ephemeral_symbol(name="foo", project_id=1, symbol_type=1)} }',
+                    insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+                    detail: 'source: the symbols a layer literal makes, for this query only (`ephemeral_symbol`, `ephemeral_instance`, `ephemeral_ref`)',
+                    range: range,
+                },
+                {
+                    label: 'ephemeral_symbol',
+                    kind: monaco.languages.CompletionItemKind.Function,
+                    insertText: 'ephemeral_symbol(name="${1:foo}", project_id=${2:1}, symbol_type=${3:1})',
+                    insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+                    detail: 'layer literal, inside `layer { … }` only: a symbol on the query\'s own layer',
+                    range: range,
+                },
+                {
+                    label: 'ephemeral_instance',
+                    kind: monaco.languages.CompletionItemKind.Function,
+                    insertText:
+                        'ephemeral_instance(symbol_id=${1:1}, object_id=${2:1}, start=${3:100}, end=${4:200}, instance_type=${5:1})',
+                    insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+                    detail: 'layer literal, inside `layer { … }` only: an instance of a symbol',
+                    range: range,
+                },
+                {
+                    label: 'ephemeral_ref',
+                    kind: monaco.languages.CompletionItemKind.Function,
+                    insertText: 'ephemeral_ref(to_symbol=${1:4}, from_object=${2:1}, start=${3:915}, end=${4:916})',
+                    insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+                    detail: 'layer literal, inside `layer { … }` only: a reference from an object to a symbol',
+                    range: range,
+                },
+                ...Object.keys(TYPE_WORDS).map((word) => ({
+                    label: word,
+                    kind: monaco.languages.CompletionItemKind.Keyword,
+                    insertText: word,
+                    detail: typeWordDetail(word),
+                    range: range,
+                })),
             ];
 
             return { suggestions };
@@ -802,6 +985,10 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                         },
                     ],
                 };
+            }
+            const said = Object.hasOwn(WORD_HOVERS, word.word) ? WORD_HOVERS[word.word] : undefined;
+            if (said) {
+                return { contents: [{ value: said.title }, { value: said.text }] };
             }
             return null;
         },

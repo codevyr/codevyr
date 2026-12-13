@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ASKL_WORDS, registerAskl } from './monaco-askl-language';
+import { ASKL_WORDS, NOT_WORDS, registerAskl } from './monaco-askl-language';
 
 type Rule = [RegExp, unknown, ...unknown[]] | { include: string };
 
@@ -540,5 +540,100 @@ describe('askl language: the editor helps with `symbol`, `nested` and `limits`',
     expect(text).toMatch(/listing=M/);
     expect(text).toMatch(/`0` means unlimited/);
     expect(text).toMatch(/context limits\(symbols=300\)/);
+  });
+});
+
+describe('askl language: the editor completes and explains every word it colours', () => {
+  const { completion, hover } = capture();
+  const suggestions = () => completion!.provideCompletionItems(model(''), position).suggestions;
+  const hoverText = (word: string) =>
+    (hover!.provideHover(model(word), position)?.contents ?? []).map((c) => c.value).join('\n');
+  /** The suggestions that write `word` itself: the label and the text both start with it. */
+  const offering = (word: string) =>
+    suggestions().filter(
+      (s) => s.label.startsWith(word) && new RegExp(`^${word}(?![A-Za-z0-9_])`).test(s.insertText),
+    );
+  const coloured = () => Object.values(ASKL_WORDS).flat() as string[];
+
+  it('offers and explains every coloured word but the named values', () => {
+    for (const word of coloured()) {
+      if ((NOT_WORDS as readonly string[]).includes(word)) continue;
+      expect(offering(word).length, `${word} is completed`).toBeGreaterThan(0);
+      expect(hoverText(word), `${word} is explained`).toContain(`**${word}**`);
+    }
+  });
+
+  it('names its exceptions: arguments and values, never a word a statement writes', () => {
+    expect([...NOT_WORDS].sort()).toEqual(['false', 'relationship', 'true']);
+    for (const word of NOT_WORDS) {
+      expect(coloured(), word).toContain(word);
+      for (const group of ['statement', 'relationship', 'logical', 'source'] as const) {
+        expect(ASKL_WORDS[group] as readonly string[], `${word} in ${group}`).not.toContain(word);
+      }
+    }
+  });
+
+  it('knows the words of the language: the engine\'s list', () => {
+    const words = Array.from(new Set(coloured().filter((w) => !(NOT_WORDS as readonly string[]).includes(w)))).sort();
+    expect(words).toEqual([
+      'all', 'and', 'any', 'calls', 'context', 'data', 'declares', 'dir', 'ephemeral_instance',
+      'ephemeral_ref', 'ephemeral_symbol', 'field', 'file', 'forced', 'func', 'has', 'hide', 'holds',
+      'label', 'layer', 'limits', 'loc', 'macro', 'method', 'mod', 'nested', 'not', 'or', 'package',
+      'project', 'quiet', 'reads', 'refs', 'search', 'some', 'symbol', 'takes', 'type', 'unhide',
+      'union', 'unnest', 'use', 'where', 'writes',
+    ]);
+  });
+
+  it('completes the type words bare, and says what each selects', () => {
+    const byLabel = new Map(suggestions().map((s) => [s.label, s]));
+    expect(byLabel.get('func')?.insertText).toBe('func');
+    expect(byLabel.get('func')?.detail).toMatch(/^type word: function symbols/);
+    expect(byLabel.get('func')?.detail).toContain('func("name")');
+    expect(byLabel.get('data')?.insertText).toBe('data');
+    expect(byLabel.get('data')?.detail).toMatch(/^type word: data symbols/);
+  });
+
+  it('explains the type words: bare a test of their statement, with a name a start', () => {
+    const func = hoverText('func');
+    expect(func).toMatch(/\*\*func\*\* \(type word\)/);
+    expect(func).toContain('Function symbols');
+    expect(func).toContain('file("/main.go") { func }');
+    expect(func).toContain('func("handler")');
+    expect(func).toContain('and no other');
+    const data = hoverText('data');
+    expect(data).toContain('package-level variables and constants');
+    expect(data).toContain('mod("config") { data }');
+    expect(hoverText('type')).toContain('any(type)');
+  });
+
+  it('completes and explains `layer` with its literals', () => {
+    const byLabel = new Map(suggestions().map((s) => [s.label, s]));
+    expect(byLabel.get('layer')?.insertText).toMatch(/^layer \{ \$\{1:ephemeral_symbol\(/);
+    expect(byLabel.get('layer')?.detail).toMatch(/^source/);
+    const text = hoverText('layer');
+    expect(text).toMatch(/\*\*layer\*\* \(source\)/);
+    expect(text).toContain('ephemeral_instance');
+    expect(hoverText('ephemeral_symbol')).toContain('Inside `layer { … }` only');
+  });
+
+  it('completes and explains `project` and `search`, without the word "verb"', () => {
+    const byLabel = new Map(suggestions().map((s) => [s.label, s]));
+    expect(byLabel.get('project')?.insertText).toBe('project("${1:name}")');
+    expect(byLabel.get('project')?.detail).toContain('one project');
+    expect(byLabel.get('search')?.insertText).toBe('search("${1:query}")');
+    expect(hoverText('project')).toContain('project("myproject") "main" {}');
+    expect(hoverText('project')).toContain('context');
+    expect(hoverText('search')).toMatch(/\*\*search\*\* \(source\)/);
+    expect(hoverText('search')).toContain('no regex');
+    expect(hoverText('search')).toContain('search("kmalloc") union search("kzalloc")');
+    for (const s of suggestions()) expect(s.detail ?? '', s.label).not.toMatch(/\bverb\b/);
+  });
+
+  it('completes and explains `not`: a test, beside a name joined with `and`', () => {
+    expect(offering('not')[0]?.insertText).toBe('not ');
+    const text = hoverText('not');
+    expect(text).toMatch(/\*\*not\*\* \(operator\)/);
+    expect(text).toContain('"main" and not "x"');
+    expect(text).toContain('never a source');
   });
 });
