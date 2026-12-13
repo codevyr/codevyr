@@ -548,3 +548,11 @@ body {
 @media (prefers-color-scheme: dark){
   .step-badge{ box-shadow:0 0 0 2px rgba(255,255,255,.25), 0 0 0 4px rgba(0,0,0,.6); }
 }
+
+/* The IR tab's hover (the meaning of a token) overflows the pane, and Monaco
+   sizes it to the page without its left edge: keep it inside the viewport at
+   phone width, wrapping its sentences. */
+.ir-explanation .monaco-resizable-hover,
+.ir-explanation .monaco-hover {
+  max-width: calc(100vw - 32px) !important;
+}

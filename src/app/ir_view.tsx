@@ -1,12 +1,17 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import type { editor as MonacoEditor } from 'monaco-editor';
+import type * as monaco from 'monaco-editor';
 import { ExplainSections, fetchQueryExplanation } from './askld';
 import { readExplanation, splitLegend } from './lib/explanation';
 import { MarkdownView } from './markdown_report';
 import type { QueryRun } from './lib/query_run';
-import { EXPLAIN_LANGUAGE, registerExplain, setExplanationLegend } from './monaco-explain-language';
+import {
+  EXPLAIN_LANGUAGE,
+  attachTapMeanings,
+  registerExplain,
+  setExplanationLegend,
+} from './monaco-explain-language';
 
 export interface IrViewProps {
   /** The last run the engine answered, failed or not (`NO_RUN` before the first). */
@@ -83,7 +88,7 @@ export function IrView({ run }: IrViewProps) {
           <option value="all">IR and execution</option>
         </select>
       </div>
-      <div className="relative min-h-0 flex-1" data-testid="ir-view">
+      <div className="ir-explanation relative min-h-0 flex-1" data-testid="ir-view">
         {!hasQuery && (
           <div className="p-6 text-sm text-muted">Run a query to see its IR.</div>
         )}
@@ -99,14 +104,23 @@ export function IrView({ run }: IrViewProps) {
   );
 }
 
+/** The editor and its Monaco, once mounted. */
+interface Mounted {
+  editor: monaco.editor.IStandaloneCodeEditor;
+  m: typeof monaco;
+}
+
 /**
  * An explanation in the read-only editor, without its legend; hovering a
- * token shows its legend entries. The legend is set on the editor's model,
- * where the language's hover provider finds it.
+ * token, tapping it, or Enter on it shows its legend entries. The legend is
+ * set on the editor's model, where the language's hover provider finds it.
  */
 function ExplanationText({ content }: { content: string }) {
   const { text, legend } = useMemo(() => splitLegend(content), [content]);
-  const [editor, setEditor] = useState<MonacoEditor.IStandaloneCodeEditor | null>(null);
+  const [mounted, setMounted] = useState<Mounted | null>(null);
+  const editor = mounted?.editor;
+
+  useEffect(() => (mounted ? attachTapMeanings(mounted.editor, mounted.m) : undefined), [mounted]);
 
   useEffect(() => {
     // The hover is wider than the pane: let it overflow the pane's edges.
@@ -118,6 +132,11 @@ function ExplanationText({ content }: { content: string }) {
   }, [editor, legend]);
 
   return (
-    <MarkdownView content={text} language={EXPLAIN_LANGUAGE} beforeMount={registerExplain} onMount={setEditor} />
+    <MarkdownView
+      content={text}
+      language={EXPLAIN_LANGUAGE}
+      beforeMount={registerExplain}
+      onMount={(editor, m) => setMounted({ editor, m })}
+    />
   );
 }

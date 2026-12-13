@@ -467,3 +467,96 @@ test('running the same text again asks again and shows the new answer', async ({
   await expect(view).toContainText('answer=2');
   expect(explained.map((r) => r.postData())).toEqual([GOOD, GOOD]);
 });
+
+// On a phone the meaning of a token is a tap away: a tap on a token opens
+// the same hover the mouse shows, a second tap or a tap elsewhere closes it.
+test.describe('at phone width, by touch', () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+
+  /** The IR of GOOD in the IR tab, and the span of the word `start` of why=start. */
+  async function openIr(page: Page) {
+    await mockQuery(page);
+    await loadApp(page);
+    await run(page, GOOD);
+    // At phone width the tab set is a narrow column, the IR tab in its
+    // overflow menu: maximized first, as on a phone, then the tab.
+    await page
+      .locator('.flexlayout__tabset_tabbar_outer', { has: page.locator('.flexlayout__tab_button', { hasText: /^IR$/ }) })
+      .getByRole('button', { name: 'Maximize tab set' })
+      .click();
+    await openIrTab(page);
+    const view = page.getByTestId('ir-view');
+    await expect(view).toContainText('why=start');
+    return view;
+  }
+
+  async function tapOn(page: Page, locator: ReturnType<Page['locator']>) {
+    const box = await locator.boundingBox();
+    expect(box).not.toBeNull();
+    await page.touchscreen.tap(box!.x + box!.width / 2, box!.y + box!.height / 2);
+  }
+
+  test('a tap on a token shows its meaning inside the viewport; a second tap closes it', async ({ page }) => {
+    const view = await openIr(page);
+    const start = view.locator('.view-line span span', { hasText: /^start$/ }).first();
+    const hover = page.locator('.monaco-hover:visible');
+
+    await tapOn(page, start);
+    await expect(hover).toContainText('it names where to start: a name, a glob, or a source that is not all');
+    await expect(hover).toContainText('why it is so');
+    await expect(hover).toBeInViewport({ ratio: 1 });
+    const box = await hover.boundingBox();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(390);
+    if (process.env.F3_SCREENSHOT) {
+      // After the hover's fade-in.
+      await page.waitForTimeout(500);
+      await page.screenshot({ path: process.env.F3_SCREENSHOT });
+    }
+
+    await tapOn(page, start);
+    await expect(hover).toHaveCount(0);
+  });
+
+  test('a tap elsewhere closes the meaning; a tap on another token shows its own', async ({ page }) => {
+    const view = await openIr(page);
+    const hover = page.locator('.monaco-hover:visible');
+
+    await tapOn(page, view.locator('.view-line span span', { hasText: /^start$/ }).first());
+    await expect(hover).toContainText('it names where to start');
+
+    // The query's own words have no meaning: a tap there closes it.
+    await tapOn(page, view.locator('.view-line span span', { hasText: /kfree/ }).first());
+    await expect(hover).toHaveCount(0);
+
+    // `top` ends the span of its line (`     in       top`).
+    const inTop = await view.locator('.view-line span span', { hasText: /in\s+top$/ }).first().boundingBox();
+    await page.touchscreen.tap(inTop!.x + inTop!.width - 8, inTop!.y + inTop!.height / 2);
+    await expect(hover).toContainText("at the top level: in no statement's braces");
+
+    // Outside the editor: the Detail label above it.
+    await tapOn(page, page.locator('label[for="ir-sections"]'));
+    await expect(hover).toHaveCount(0);
+  });
+});
+
+test('Enter shows the meaning of the token at the cursor', async ({ page }) => {
+  await mockQuery(page);
+  await loadApp(page);
+  await run(page, GOOD);
+  await openIrTab(page);
+  const view = page.getByTestId('ir-view');
+  await expect(view).toContainText('why=start');
+
+  const start = view.locator('.view-line span span', { hasText: /^start$/ }).first();
+  await start.click();
+  await page.mouse.move(0, 0);
+  const hover = page.locator('.monaco-hover:visible');
+  await page.keyboard.press('Escape');
+  await expect(hover).toHaveCount(0);
+
+  await page.keyboard.press('Enter');
+  await expect(hover).toContainText('it names where to start: a name, a glob, or a source that is not all');
+  await page.keyboard.press('Escape');
+  await expect(hover).toHaveCount(0);
+});

@@ -108,6 +108,36 @@ export interface TokenMeanings {
   meanings: LegendEntry[];
 }
 
+/** A token whose meaning a tap opened: its line (0-based) and its span on it. */
+export interface OpenToken {
+  line: number;
+  start: number;
+  end: number;
+}
+
+/**
+ * What a tap at `column` of line `line` leaves open, when `open` is the
+ * token open before it (null: none): the token tapped when it has a
+ * meaning (`meaningsAt`) and is not the open one; else nothing, so a second
+ * tap on the open token, or a tap where nothing has a meaning, closes it.
+ */
+export function tapAt(
+  lines: readonly string[],
+  line: number,
+  column: number,
+  legend: Legend,
+  open: OpenToken | null,
+): OpenToken | null {
+  const found = meaningsAt(lines, line, column, legend);
+  if (!found) {
+    return null;
+  }
+  if (open && open.line === line && open.start === found.start && open.end === found.end) {
+    return null;
+  }
+  return { line, start: found.start, end: found.end };
+}
+
 /** The sections whose lines are prose, not tokens: the query, the notices, the failure. */
 const PROSE_HEADINGS = ['query:', 'warnings:', 'error:'];
 

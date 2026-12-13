@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isExplanation, meaningsAt, readExplanation, splitLegend } from './explanation';
+import { isExplanation, meaningsAt, readExplanation, splitLegend, tapAt } from './explanation';
 
 const IR = '== IR ==\n%1 = statement `"a"` line 1 : Set<Instance>\n     in       top level\ncore %1\n';
 const WHOLE = `askl explain\nquery:\n   1 | "a"\n\n${IR}\n== execution ==\nlimits: read cap 1000, probe cap 1000, edge cap 0\n`;
@@ -268,5 +268,87 @@ describe('meaningsAt', () => {
   it('nothing has a hover without a legend', () => {
     const index = lines.findIndex((line) => line.startsWith('core %1 %2 %3 root'));
     expect(meaningsAt(lines, index, lines[index].indexOf('fits'), new Map())).toBeNull();
+  });
+
+  it('a relationship word is looked up as a word, each of a choice on its own', () => {
+    // The engine's legend has no entry for the relationship words yet; were
+    // it to print them as words, `relates` and `arm` would show them.
+    const { legend: withHas } = splitLegend(
+      `${EXPLAINED}\nlegend:\n     word  has                  (the engine's sentence)\n`,
+    );
+    const at = (start: string, needle: string) => {
+      const index = lines.findIndex((line) => line.startsWith(start));
+      return meaningsAt(lines, index, lines[index].indexOf(needle), withHas);
+    };
+    expect(at('     relates', 'has')?.meanings).toEqual([withHas.get('word has')]);
+    expect(at('     relates', 'refs')).toBeNull();
+  });
+});
+
+describe('tapAt', () => {
+  const lines = EXPLAINED.split('\n');
+  const { legend } = splitLegend(`${EXPLAINED}\n${LEGEND}`);
+
+  /** Where `needle` stands on the line that starts with `start`, `offset` characters in. */
+  function place(start: string, needle: string, offset = 0) {
+    const line = lines.findIndex((text) => text.startsWith(start));
+    expect(line, start).toBeGreaterThanOrEqual(0);
+    const column = lines[line].indexOf(needle);
+    expect(column, needle).toBeGreaterThanOrEqual(0);
+    return { line, column: column + offset };
+  }
+
+  it('a tap on a token with a meaning opens it', () => {
+    const { line, column } = place('core %1 %2 %3 root', 'fits', 1);
+    const open = tapAt(lines, line, column, legend, null);
+    expect(open).toEqual({ line, start: lines[line].indexOf('fits'), end: lines[line].indexOf('fits') + 4 });
+  });
+
+  it('a second tap on the open token closes it, wherever on the token', () => {
+    const first = place('core %1 %2 %3 root', 'fits', 0);
+    const open = tapAt(lines, first.line, first.column, legend, null);
+    const second = place('core %1 %2 %3 root', 'fits', 3);
+    expect(tapAt(lines, second.line, second.column, legend, open)).toBeNull();
+  });
+
+  it('a tap on another token with a meaning opens that one instead', () => {
+    const first = place('core %1 %2 %3 root', 'fits');
+    const open = tapAt(lines, first.line, first.column, legend, null);
+    const other = place('     role', 'required');
+    expect(tapAt(lines, other.line, other.column, legend, open)).toEqual({
+      line: other.line,
+      start: other.column,
+      end: other.column + 'required'.length,
+    });
+  });
+
+  it('a tap on the same word on another line is another token', () => {
+    const first = place('%1 = statement', 'statement');
+    const open = tapAt(lines, first.line, first.column, legend, null);
+    expect(open).not.toBeNull();
+    const key = place('core %1 %2 %3 root', 'why=');
+    const keyOpen = tapAt(lines, key.line, key.column, legend, open);
+    expect(keyOpen?.line).toBe(key.line);
+  });
+
+  it('a tap where nothing has a meaning closes what is open, and opens nothing', () => {
+    const first = place('core %1 %2 %3 root', 'fits');
+    const open = tapAt(lines, first.line, first.column, legend, null);
+    for (const [start, needle] of [
+      ['     own', 'modx'],
+      ['     relates', 'has'],
+      ['start of %1:', 'start'],
+      ['core %1 %2 %3 root', '%1'],
+    ]) {
+      const { line, column } = place(start, needle);
+      expect(tapAt(lines, line, column, legend, open), needle).toBeNull();
+      expect(tapAt(lines, line, column, legend, null), needle).toBeNull();
+    }
+  });
+
+  it('a tap past the end of the text closes what is open', () => {
+    const first = place('core %1 %2 %3 root', 'fits');
+    const open = tapAt(lines, first.line, first.column, legend, null);
+    expect(tapAt(lines, lines.length + 3, 0, legend, open)).toBeNull();
   });
 });
