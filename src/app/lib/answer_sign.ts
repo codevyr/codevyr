@@ -3,8 +3,9 @@ import { warningMessage, type WarningDiagnostic } from './warnings';
 /**
  * What a `/query` answer says about itself being partial: `truncated` (a
  * statement had more symbols than its result budget, so the answer shows the
- * first of them), `incomplete` (a read stopped at its limit, and a warning
- * says in which statement), and the warnings. Only these fields are read.
+ * first of them), `incomplete` (a read stopped at its limit), and the
+ * warnings, where the engine says each of the two in a sentence at the
+ * statement it is about. Only these fields are read.
  */
 export interface AnswerFacts {
   truncated?: boolean;
@@ -14,10 +15,7 @@ export interface AnswerFacts {
 
 /**
  * The sign the graph view shows over a partial answer: the engine's own
- * sentence when the answer carries the one sentence the Report lists, else
- * how many the Report lists. The result budget's sentence is rendered by the
- * engine into the Report only (the JSON answer carries just `truncated`), so
- * an answer cut by its budget always shows the count.
+ * sentence when the answer carries one, else how many the Report lists.
  */
 export type AnswerSign =
   | { kind: 'message'; text: string }
@@ -39,13 +37,13 @@ function warningLine(lineCol: unknown): number | null {
  * truncated, not incomplete) gets no sign, whatever it warns about: those
  * warnings are the Problems tab's. Pure, for testing.
  *
- * The count is the number of bullets under the Report's `# Warnings`: one for
- * the result budget when `truncated`, then the warnings, a sentence said
- * twice on one line counted once.
+ * The count is the number of bullets under the Report's `# Warnings`: the
+ * warnings, a sentence said twice on one line counted once. The engine says
+ * a sentence for every cut, so a partial answer without one has nothing to
+ * show.
  */
 export function answerSign(facts: AnswerFacts): AnswerSign | null {
-  const truncated = facts.truncated === true;
-  if (!truncated && facts.incomplete !== true) {
+  if (facts.truncated !== true && facts.incomplete !== true) {
     return null;
   }
   const said = new Map<string, string>();
@@ -53,10 +51,13 @@ export function answerSign(facts: AnswerFacts): AnswerSign | null {
     const text = warningMessage(warning);
     said.set(`${text}\u0000${warningLine(warning.line_col) ?? ''}`, text);
   }
-  if (!truncated && said.size === 1) {
+  if (said.size === 0) {
+    return null;
+  }
+  if (said.size === 1) {
     return { kind: 'message', text: Array.from(said.values())[0] };
   }
-  return { kind: 'count', count: said.size + (truncated ? 1 : 0) };
+  return { kind: 'count', count: said.size };
 }
 
 /** The sign's text. */

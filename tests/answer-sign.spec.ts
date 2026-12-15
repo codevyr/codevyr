@@ -8,7 +8,10 @@ import { loadApp, setEditorQuery, skeletonFromFixture, submitQuery, waitForGraph
 const READ_CUT =
   'at least 1001 symbols in `func`: the read that found them stopped at its limit, so each is a true match and there may be more. Narrow it with a name or glob, a type filter, `hide(...)`, `project(...)`, or fewer hops';
 
-const REPORT = '# Warnings\n- 2 of at least 1002 symbols are shown\n- ' + READ_CUT + ' (line 1)\n';
+const BUDGET =
+  '2 of at least 1002 symbols in `func` are shown — narrow with a type filter (`{ func }`), `hide(...)`, `project(...)`, or fewer hops';
+
+const REPORT = '# Warnings\n- ' + READ_CUT + ' (line 1)\n- ' + BUDGET + ' (line 1)\n';
 
 const FIXTURE = {
   nodes: [
@@ -24,6 +27,9 @@ const warning = {
   path: null,
   line: 'func',
 };
+
+/** The result budget's sentence: a warning like any other, at the statement it cut. */
+const budget = { ...warning, message: BUDGET };
 
 /** Answer the graph's query with `envelope` over the fixture's skeleton. */
 async function routeAnswer(page: Page, envelope: Record<string, unknown>) {
@@ -51,7 +57,7 @@ async function run(page: Page) {
 }
 
 test('an answer cut by its budget and its read counts the Report\'s warnings, and a tap opens the Report', async ({ page }) => {
-  await routeAnswer(page, { warnings: [warning], truncated: true, incomplete: true, total_symbols: 1002 });
+  await routeAnswer(page, { warnings: [warning, budget], truncated: true, incomplete: true, total_symbols: 1002 });
   await loadApp(page);
   await run(page);
 
@@ -61,7 +67,7 @@ test('an answer cut by its budget and its read counts the Report\'s warnings, an
 
   await sign.click();
   await expect(page.locator('.flexlayout__tab_button--selected', { hasText: /^Report$/ })).toBeVisible();
-  await expect(page.getByText('2 of at least 1002 symbols are shown')).toBeVisible();
+  await expect(page.getByText('2 of at least 1002 symbols in `func` are shown')).toBeVisible();
 });
 
 test('an answer whose read was cut shows the engine\'s sentence', async ({ page }) => {
@@ -72,8 +78,16 @@ test('an answer whose read was cut shows the engine\'s sentence', async ({ page 
   await expect(page.getByTestId('graph-answer-sign')).toHaveText(READ_CUT);
 });
 
+test('an answer cut by its budget shows the engine\'s sentence', async ({ page }) => {
+  await routeAnswer(page, { warnings: [budget], truncated: true, total_symbols: 1002 });
+  await loadApp(page);
+  await run(page);
+
+  await expect(page.getByTestId('graph-answer-sign')).toHaveText(BUDGET);
+});
+
 test('the sign opens the Report after the Report tab was closed', async ({ page }) => {
-  await routeAnswer(page, { warnings: [], truncated: true, total_symbols: 25 });
+  await routeAnswer(page, { warnings: [budget], truncated: true, total_symbols: 25 });
   await loadApp(page);
   await page.locator('.flexlayout__tab_button', { hasText: /^Report$/ }).click();
   await page.locator('.flexlayout__tab_button--selected', { hasText: /^Report$/ })
@@ -83,7 +97,7 @@ test('the sign opens the Report after the Report tab was closed', async ({ page 
   await run(page);
 
   const sign = page.getByTestId('graph-answer-sign');
-  await expect(sign).toHaveText('Partial answer: 1 warning in the Report');
+  await expect(sign).toHaveText(BUDGET);
   await sign.click();
   await expect(page.locator('.flexlayout__tab_button--selected', { hasText: /^Report$/ })).toBeVisible();
 });
