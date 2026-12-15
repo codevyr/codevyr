@@ -19,7 +19,8 @@ export type CodeTabEntry = {
 
 type UseCodeTabsOptions = {
   model: Model;
-  tabsetId: string;
+  /** The tab set a code tab opens in, asked each time (the layout may change). */
+  tabsetId: () => string;
   placeholderTabId: string;
 };
 
@@ -191,7 +192,7 @@ export function useCodeTabs({ model, tabsetId, placeholderTabId }: UseCodeTabsOp
           config: { fileId },
         };
 
-        model.doAction(Actions.addNode(newTab, tabsetId, DockLocation.CENTER, -1, true));
+        model.doAction(Actions.addNode(newTab, tabsetId(), DockLocation.CENTER, -1, true));
 
         if (model.getNodeById(placeholderTabId)) {
           model.doAction(Actions.deleteTab(placeholderTabId));
@@ -234,7 +235,7 @@ export function useCodeTabs({ model, tabsetId, placeholderTabId }: UseCodeTabsOp
                 component: 'code-placeholder',
                 enableClose: false,
               };
-              model.doAction(Actions.addNode(placeholderTab, tabsetId, DockLocation.CENTER, -1, false));
+              model.doAction(Actions.addNode(placeholderTab, tabsetId(), DockLocation.CENTER, -1, false));
             }
             codeTabsRef.current = next;
             return next;

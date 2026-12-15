@@ -478,13 +478,15 @@ test.describe('at phone width, by touch', () => {
     await mockQuery(page);
     await loadApp(page);
     await run(page, GOOD);
-    // At phone width the tab set is a narrow column, the IR tab in its
-    // overflow menu: maximized first, as on a phone, then the tab.
-    await page
-      .locator('.flexlayout__tabset_tabbar_outer', { has: page.locator('.flexlayout__tab_button', { hasText: /^IR$/ }) })
-      .getByRole('button', { name: 'Maximize tab set' })
-      .click();
-    await openIrTab(page);
+    // At phone width every pane is a tab of the one tab set; the IR tab is
+    // in the strip's overflow menu when the strip is full.
+    const irButton = page.locator('.flexlayout__tab_button', { hasText: /^IR$/ });
+    if (await irButton.isVisible()) {
+      await irButton.click();
+    } else {
+      await page.locator('.flexlayout__tab_button_overflow').click();
+      await page.locator('.flexlayout__popup_menu_item', { hasText: /^IR$/ }).click();
+    }
     const view = page.getByTestId('ir-view');
     await expect(view).toContainText('why=start');
     return view;

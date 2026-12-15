@@ -458,3 +458,30 @@ test.describe('directory node context menu', () => {
     await expect(contextMenu.locator('.node-hover-dir-path')).toContainText('/');
   });
 });
+
+// On a narrow screen every pane is a tab of one set: an action that reveals
+// something in another pane brings that pane's tab forward.
+test.describe('narrow screen: the graph reveals in the pane it names', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test('a function node shows its source, a directory node shows the explorer', async ({ page }) => {
+    await setupAndSubmitQuery(page);
+    const selected = page.locator('.flexlayout__tab_button--selected');
+    await expect(selected).toHaveText('Graph');
+
+    await tapGraphNodeAndWaitForSource(page, 'func_main', 'obj_main_go');
+    const viewer = page.locator('[data-testid="code-viewer"][data-file-id="obj_main_go"]');
+    await expect(viewer).toBeVisible();
+    await expect(selected).toHaveText('main.go');
+    expect((await viewer.boundingBox())!.width).toBeGreaterThanOrEqual(380);
+
+    await page.locator('.flexlayout__tab_button', { hasText: /^Graph$/ }).click();
+    await page.evaluate(() => {
+      (window as any).__asklTapNode?.('dir_cmd_kueue');
+    });
+    await expect(selected).toHaveText('Explorer');
+    await expect(
+      page.locator('[data-testid="explorer-node"][data-path="/kueue/cmd/kueue"]'),
+    ).toBeVisible({ timeout: 5000 });
+  });
+});

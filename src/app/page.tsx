@@ -23,6 +23,8 @@ import { saveQueryToFile, openQueryFromFile } from './lib/file_io';
 import { useInteractionMode, type InteractionMode } from './lib/use_interaction_mode';
 import { NO_RUN, nextRun, type QueryRun } from './lib/query_run';
 import type { AnswerSign } from './lib/answer_sign';
+import { showAnswer, showTab } from './lib/narrow_layout';
+import { useNarrowLayout } from './lib/use_narrow_layout';
 
 
 const CODE_TABSET_ID = "code-tabset";
@@ -30,6 +32,15 @@ const INFO_TABSET_ID = "info-tabset";
 const CODE_PLACEHOLDER_TAB_ID = "code-placeholder";
 const PROBLEMS_TAB_ID = "problems-tab";
 const REPORT_TAB_ID = "markdown-report";
+const QUERY_TAB_ID = "query-editor";
+const GRAPH_TAB_ID = "graph-viewer";
+const EXPLORER_TAB_ID = "file-explorer";
+
+// Where a tab opened while the screen was narrow goes when it is wide again:
+// where the wide layout opens it (the Report beside the graph, code tabs in
+// the code tab set).
+const wideHomeOfNewTab = (tab: TabNode) =>
+  tab.getId() === REPORT_TAB_ID ? INFO_TABSET_ID : CODE_TABSET_ID;
 
 const initialLayout: IJsonModel = {
   global: { tabEnableDrag: true },
@@ -46,7 +57,7 @@ const initialLayout: IJsonModel = {
         children: [
           {
             type: "tab",
-            id: "file-explorer",
+            id: EXPLORER_TAB_ID,
             name: "Explorer",
             component: "file-explorer",
             enableClose: false,
@@ -63,7 +74,7 @@ const initialLayout: IJsonModel = {
             children: [
               {
                 type: "tab",
-                id: "query-editor",
+                id: QUERY_TAB_ID,
                 name: "Query",
                 component: "button",
                 enableClose: false,
@@ -77,10 +88,14 @@ const initialLayout: IJsonModel = {
             children: [
               {
                 type: "tab",
-                id: "graph-viewer",
+                id: GRAPH_TAB_ID,
                 name: "Graph",
                 component: "button",
                 enableClose: false,
+                // Mounted from the start, as in the wide layout where it is
+                // shown: the narrow layout hides it behind the editor, and an
+                // answer is fitted to the graph's pane only once it exists.
+                enableRenderOnDemand: false,
               },
               {
                 type: "tab",
@@ -126,6 +141,8 @@ const initialLayout: IJsonModel = {
 
 export default function Home() {
   const [model] = useState(() => Model.fromJson(initialLayout));
+  const { tabsetFor } = useNarrowLayout(model, QUERY_TAB_ID, wideHomeOfNewTab);
+  const codeTabsetId = useCallback(() => tabsetFor(CODE_TABSET_ID), [tabsetFor]);
   const [query, setQuery] = useState(resolveInitialQuery);
   const [queryGraph, setQueryGraph] = useState<Graph>({
     nodes: new Map<string, Node>(),
@@ -161,7 +178,8 @@ export default function Home() {
   const [lastExecuted, setLastExecuted] = useState<QueryRun>(NO_RUN);
   const handleQueryRun = useCallback((text: string) => {
     setLastRun((previous) => nextRun(previous, text));
-  }, []);
+    showAnswer(model, QUERY_TAB_ID, GRAPH_TAB_ID);
+  }, [model]);
   const handleQueryExecuted = useCallback((text: string) => {
     setLastExecuted((previous) => nextRun(previous, text));
   }, []);
@@ -191,7 +209,7 @@ export default function Home() {
     handleModelChange,
   } = useCodeTabs({
     model,
-    tabsetId: CODE_TABSET_ID,
+    tabsetId: codeTabsetId,
     placeholderTabId: CODE_PLACEHOLDER_TAB_ID,
   });
 
@@ -244,7 +262,7 @@ export default function Home() {
     if (!model.getNodeById(REPORT_TAB_ID)) {
       model.doAction(Actions.addNode(
         { type: "tab", id: REPORT_TAB_ID, name: "Report", component: "button" },
-        INFO_TABSET_ID,
+        tabsetFor(INFO_TABSET_ID),
         DockLocation.CENTER,
         -1,
         true,
@@ -252,15 +270,16 @@ export default function Home() {
       return;
     }
     model.doAction(Actions.selectTab(REPORT_TAB_ID));
-  }, [model]);
+  }, [model, tabsetFor]);
 
   const handleProblemSelect = useCallback((problem: Problem) => {
     if (!problem.range) {
       return;
     }
 
+    showTab(model, QUERY_TAB_ID);
     editorHandleRef.current?.revealRange(problem.range);
-  }, []);
+  }, [model]);
 
   const handleShare = useCallback(async () => {
     const currentQuery = editorHandleRef.current?.getQuery() ?? query;
@@ -352,6 +371,7 @@ export default function Home() {
     void fileTreeCache.ensurePath(projectId, filePath).then(() => {
       // Also load the directory's own children so it expands with contents
       fileTreeCache.loadDirectory(projectId, filePath);
+      showTab(model, EXPLORER_TAB_ID);
       setExplorerReveal({
         fileId: objectId,
         projectId,
@@ -359,13 +379,14 @@ export default function Home() {
         nonce: Date.now(),
       });
     });
-  }, [fileTreeCache, queryGraph]);
+  }, [fileTreeCache, model, queryGraph]);
 
   const handleRevealQueryRange = useCallback((start: number, end: number) => {
     const queryText = editorHandleRef.current?.getQuery() ?? '';
     const startPos = getLineColumnFromOffset(queryText, start);
     const endPos = getLineColumnFromOffset(queryText, end);
     if (startPos && endPos) {
+      showTab(model, QUERY_TAB_ID);
       editorHandleRef.current?.revealRange({
         startLineNumber: startPos.lineNumber,
         startColumn: startPos.column,
@@ -373,7 +394,7 @@ export default function Home() {
         endColumn: endPos.column,
       });
     }
-  }, []);
+  }, [model]);
 
   const handleOpenFileFromExplorer = useCallback((fileId: string, filePath: string, projectId: string, fileType?: string | null) => {
     void revealFile(
@@ -411,7 +432,7 @@ export default function Home() {
     }
 
     switch (node.getId()) {
-      case "query-editor":
+      case QUERY_TAB_ID:
         return (
           <EditorComponent
             ref={editorHandleRef}
@@ -423,7 +444,7 @@ export default function Home() {
             onAnswerSignChange={setAnswerSign}
           />
         );
-      case "file-explorer":
+      case EXPLORER_TAB_ID:
         return (
           <FileExplorer
             cache={fileTreeCache}
@@ -433,7 +454,7 @@ export default function Home() {
             onOpenFile={handleOpenFileFromExplorer}
           />
         );
-      case "graph-viewer":
+      case GRAPH_TAB_ID:
         return (
           <GraphViewer
             ref={graphViewerRef}
