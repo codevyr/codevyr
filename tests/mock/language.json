@@ -1,0 +1,557 @@
+{
+  "words": [
+    {
+      "text": "func",
+      "kind": "type"
+    },
+    {
+      "text": "file",
+      "kind": "type"
+    },
+    {
+      "text": "mod",
+      "kind": "type"
+    },
+    {
+      "text": "dir",
+      "kind": "type"
+    },
+    {
+      "text": "type",
+      "kind": "type"
+    },
+    {
+      "text": "data",
+      "kind": "type"
+    },
+    {
+      "text": "macro",
+      "kind": "type"
+    },
+    {
+      "text": "field",
+      "kind": "type"
+    },
+    {
+      "text": "method",
+      "kind": "type"
+    },
+    {
+      "text": "any",
+      "kind": "type"
+    },
+    {
+      "text": "project",
+      "kind": "project"
+    },
+    {
+      "text": "package",
+      "kind": "package"
+    },
+    {
+      "text": "has",
+      "kind": "relationship"
+    },
+    {
+      "text": "refs",
+      "kind": "relationship"
+    },
+    {
+      "text": "declares",
+      "kind": "relationship"
+    },
+    {
+      "text": "holds",
+      "kind": "relationship"
+    },
+    {
+      "text": "calls",
+      "kind": "relationship"
+    },
+    {
+      "text": "writes",
+      "kind": "relationship"
+    },
+    {
+      "text": "takes",
+      "kind": "relationship"
+    },
+    {
+      "text": "reads",
+      "kind": "relationship"
+    },
+    {
+      "text": "all",
+      "kind": "source"
+    },
+    {
+      "text": "search",
+      "kind": "source"
+    },
+    {
+      "text": "loc",
+      "kind": "source"
+    },
+    {
+      "text": "layer",
+      "kind": "source"
+    },
+    {
+      "text": "use",
+      "kind": "source"
+    },
+    {
+      "text": "hide",
+      "kind": "hiding"
+    },
+    {
+      "text": "unhide",
+      "kind": "hiding"
+    },
+    {
+      "text": "label",
+      "kind": "statement"
+    },
+    {
+      "text": "context",
+      "kind": "statement"
+    },
+    {
+      "text": "limits",
+      "kind": "statement"
+    },
+    {
+      "text": "nested",
+      "kind": "statement"
+    },
+    {
+      "text": "unnest",
+      "kind": "statement"
+    },
+    {
+      "text": "forced",
+      "kind": "statement"
+    },
+    {
+      "text": "quiet",
+      "kind": "statement"
+    },
+    {
+      "text": "some",
+      "kind": "statement"
+    },
+    {
+      "text": "symbol",
+      "kind": "statement"
+    },
+    {
+      "text": "or",
+      "kind": "logical"
+    },
+    {
+      "text": "and",
+      "kind": "logical"
+    },
+    {
+      "text": "not",
+      "kind": "logical"
+    },
+    {
+      "text": "union",
+      "kind": "set"
+    },
+    {
+      "text": "where",
+      "kind": "set"
+    },
+    {
+      "text": "ephemeral_symbol",
+      "kind": "layerLiteral"
+    },
+    {
+      "text": "ephemeral_instance",
+      "kind": "layerLiteral"
+    },
+    {
+      "text": "ephemeral_ref",
+      "kind": "layerLiteral"
+    }
+  ],
+  "monarch": {
+    "defaultToken": "text",
+    "tokenPostfix": ".askl",
+    "brackets": [
+      {
+        "open": "{",
+        "close": "}",
+        "token": "delimiter.bracket"
+      },
+      {
+        "open": "(",
+        "close": ")",
+        "token": "delimiter.parenthesis"
+      },
+      {
+        "open": "[",
+        "close": "]",
+        "token": "delimiter.array"
+      }
+    ],
+    "escapes": "\\\\(?:[\\\\\\\"nrt])",
+    "ident": "[A-Za-z_][A-Za-z0-9_]*",
+    "booleans": [
+      "true",
+      "false"
+    ],
+    "typeWords": [
+      "func",
+      "file",
+      "mod",
+      "dir",
+      "type",
+      "data",
+      "macro",
+      "field",
+      "method",
+      "any"
+    ],
+    "projectWords": [
+      "project"
+    ],
+    "packageWords": [
+      "package"
+    ],
+    "relationshipWords": [
+      "has",
+      "refs",
+      "declares",
+      "holds",
+      "calls",
+      "writes",
+      "takes",
+      "reads"
+    ],
+    "sourceWords": [
+      "all",
+      "search",
+      "loc",
+      "layer",
+      "use"
+    ],
+    "hidingWords": [
+      "hide",
+      "unhide"
+    ],
+    "statementWords": [
+      "label",
+      "context",
+      "limits",
+      "nested",
+      "unnest",
+      "forced",
+      "quiet",
+      "some",
+      "symbol"
+    ],
+    "logicalWords": [
+      "or",
+      "and",
+      "not"
+    ],
+    "setWords": [
+      "union",
+      "where"
+    ],
+    "layerLiteralWords": [
+      "ephemeral_symbol",
+      "ephemeral_instance",
+      "ephemeral_ref"
+    ],
+    "anyKinds": [
+      "type",
+      "project",
+      "package",
+      "relationship"
+    ],
+    "tokenizer": {
+      "root": [
+        {
+          "include": "@whitespace"
+        },
+        [
+          "\\/\\/.*$",
+          "comment"
+        ],
+        [
+          "\\/\\*",
+          "comment",
+          "@comment"
+        ],
+        [
+          "\\{",
+          "delimiter.bracket",
+          "@pushScope"
+        ],
+        [
+          "\\}",
+          "delimiter.bracket"
+        ],
+        [
+          "\\(",
+          "delimiter.parenthesis"
+        ],
+        [
+          "\\)",
+          "delimiter.parenthesis"
+        ],
+        [
+          "[,;=]",
+          "delimiter"
+        ],
+        [
+          "g(?=\\\")",
+          "type"
+        ],
+        [
+          "[a-zA-Z]+(?=\\\")",
+          "invalid"
+        ],
+        [
+          "\\\"",
+          {
+            "token": "string.quote",
+            "bracket": "@open",
+            "next": "@string"
+          }
+        ],
+        [
+          "@[a-zA-Z_]\\w*",
+          {
+            "token": "keyword",
+            "next": "@maybeCall"
+          }
+        ],
+        [
+          "#[a-zA-Z_]\\w*",
+          {
+            "token": "keyword",
+            "next": "@maybeCall"
+          }
+        ],
+        [
+          "@ident",
+          {
+            "cases": {
+              "@logicalWords": "keyword.operator",
+              "@setWords": "keyword.operator",
+              "@typeWords": {
+                "token": "keyword",
+                "next": "@maybeCall"
+              },
+              "@projectWords": {
+                "token": "keyword",
+                "next": "@maybeCall"
+              },
+              "@packageWords": {
+                "token": "keyword",
+                "next": "@maybeCall"
+              },
+              "@relationshipWords": {
+                "token": "keyword",
+                "next": "@maybeCall"
+              },
+              "@sourceWords": {
+                "token": "keyword",
+                "next": "@maybeCall"
+              },
+              "@hidingWords": {
+                "token": "keyword",
+                "next": "@maybeCall"
+              },
+              "@statementWords": {
+                "token": "keyword",
+                "next": "@maybeCall"
+              },
+              "@layerLiteralWords": {
+                "token": "keyword",
+                "next": "@maybeCall"
+              },
+              "@default": "identifier"
+            }
+          }
+        ]
+      ],
+      "pushScope": [
+        {
+          "include": "root"
+        },
+        [
+          "\\}",
+          "delimiter.bracket",
+          "@pop"
+        ]
+      ],
+      "maybeCall": [
+        {
+          "include": "@whitespace"
+        },
+        [
+          "\\(",
+          "delimiter.parenthesis",
+          "@inCall"
+        ],
+        [
+          "",
+          "",
+          "@pop"
+        ]
+      ],
+      "inCall": [
+        {
+          "include": "@whitespace"
+        },
+        [
+          "(?:or|and|not)\\b",
+          "keyword.operator"
+        ],
+        [
+          "(?:has|refs|declares|holds|calls|writes|takes|reads)\\b(?!\\s*=)",
+          "keyword"
+        ],
+        [
+          "(?:type|project|package|relationship)\\b(?!\\s*[=(])",
+          "keyword"
+        ],
+        [
+          "@ident(?=\\s*=)",
+          "variable",
+          "@namedArg"
+        ],
+        [
+          "(?:true|false)\\b",
+          "keyword"
+        ],
+        [
+          "-?\\d+",
+          "number"
+        ],
+        [
+          "g(?=\\\")",
+          "type"
+        ],
+        [
+          "[a-zA-Z]+(?=\\\")",
+          "invalid"
+        ],
+        [
+          "\\\"",
+          {
+            "token": "string.quote",
+            "next": "@string"
+          }
+        ],
+        [
+          "[,]",
+          "delimiter"
+        ],
+        [
+          "\\)",
+          "delimiter.parenthesis",
+          "@pop"
+        ]
+      ],
+      "namedArg": [
+        {
+          "include": "@whitespace"
+        },
+        [
+          "=",
+          "delimiter"
+        ],
+        {
+          "include": "@whitespace"
+        },
+        [
+          "(?:true|false)\\b",
+          {
+            "token": "keyword",
+            "next": "@pop"
+          }
+        ],
+        [
+          "-?\\d+",
+          {
+            "token": "number",
+            "next": "@pop"
+          }
+        ],
+        [
+          "g(?=\\\")",
+          "type"
+        ],
+        [
+          "[a-zA-Z]+(?=\\\")",
+          "invalid"
+        ],
+        [
+          "\\\"",
+          {
+            "token": "string.quote",
+            "next": "@string",
+            "nextEmbedded": ""
+          }
+        ],
+        [
+          "",
+          "",
+          "@pop"
+        ]
+      ],
+      "string": [
+        [
+          "[^\\\\\\\"]+",
+          "string"
+        ],
+        [
+          "@escapes",
+          "string.escape"
+        ],
+        [
+          "\\\"",
+          {
+            "token": "string.quote",
+            "bracket": "@close",
+            "next": "@pop"
+          }
+        ]
+      ],
+      "comment": [
+        [
+          "[^\\*]+",
+          "comment"
+        ],
+        [
+          "\\*\\/",
+          "comment",
+          "@pop"
+        ],
+        [
+          "\\*",
+          "comment"
+        ]
+      ],
+      "whitespace": [
+        [
+          "\\s+",
+          "white"
+        ]
+      ],
+      "ident": [
+        [
+          "@ident",
+          "identifier"
+        ]
+      ]
+    }
+  }
+}

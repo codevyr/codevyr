@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "language:snapshot": "node scripts/refresh-language-snapshot.mjs"
   },
   "dependencies": {
     "@dagrejs/dagre": "^3.0.0",

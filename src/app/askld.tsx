@@ -64,6 +64,14 @@ export function fetchQuery(query: string): Promise<Response> {
   });
 }
 
+/**
+ * The language as the engine serves it (`GET /v1/language`): its words and
+ * the editor's highlighting grammar (`loadAsklLanguage`).
+ */
+export function fetchLanguage(): Promise<Response> {
+  return fetch(`${askldUrl}/v1/language`);
+}
+
 /** How much source rides along in the markdown report. */
 export type Projection = 'names' | 'signature' | 'body';
 

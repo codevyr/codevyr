@@ -6,8 +6,8 @@ import type { editor as MonacoEditor, IRange } from 'monaco-editor';
 import { Node, Edge, Graph, GraphObject, QueryStatement } from './graph';
 import { setupEditorTestApis } from './testing/editor_test_utils';
 
-import { fetchQuery } from './askld';
-import { registerAskl } from './monaco-askl-language';
+import { fetchLanguage, fetchQuery } from './askld';
+import { loadAsklLanguage, registerAskl } from './monaco-askl-language';
 import { Problem } from './problems';
 import { getLineColumnFromOffset } from './lib/offsets';
 import { writeLastQuery } from './lib/last_query';
@@ -305,6 +305,11 @@ export const EditorComponent = React.forwardRef<EditorHandle, EditorProps>(funct
     const queryRef = useRef(query);
     const queryGraph = useCallback(async (ed: MonacoEditor.ICodeEditor) => {
         console.log('submit-query');
+        // The one retry rule: while the language has not arrived, each run
+        // asks for it again (a no-op once it has, or while a request is out).
+        if (monacoRef.current) {
+            void loadAsklLanguage(monacoRef.current, fetchLanguage);
+        }
         try {
             const queryText = ed.getValue();
             const response = await fetchQuery(queryText);
@@ -401,6 +406,7 @@ export const EditorComponent = React.forwardRef<EditorHandle, EditorProps>(funct
         });
 
         registerAskl(monacoInstance);
+        void loadAsklLanguage(monacoInstance, fetchLanguage);
     };
 
     const handleEditorDidMount = useCallback((editorInstance: MonacoEditor.IStandaloneCodeEditor) => {

@@ -1,12 +1,26 @@
 import { describe, it, expect } from 'vitest';
-import { ASKL_WORDS, NOT_WORDS, registerAskl } from './monaco-askl-language';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+// Monaco's own compiler of a Monarch definition: the rules run here as the
+// editor runs them.
+import { compile } from 'monaco-editor/esm/vs/editor/standalone/common/monarch/monarchCompile.js';
+import { applyLanguage, loadAsklLanguage, registerAskl, servedWords, type LanguageDocument } from './monaco-askl-language';
+// The tests' snapshot of the engine's document (`GET /v1/language`),
+// refreshed with `npm run language:snapshot`; the app never imports it.
+import snapshot from '../../tests/mock/language.json';
 
-type Rule = [RegExp, unknown, ...unknown[]] | { include: string };
+const DOCUMENT = snapshot as unknown as LanguageDocument;
 
-/** What `registerAskl` hands to Monaco, captured by a stand-in. */
-function capture() {
+/** A compiled rule: its regex, and its action (a token, an action object, or `cases`). */
+type Compiled = {
+  resolveRegex: (state: string) => RegExp;
+  action: unknown;
+};
+
+/** A stand-in for Monaco that records what is handed to it. */
+function fakeMonaco() {
   const got: {
-    tokenizer?: Record<string, Rule[]>;
+    tokenizer?: Record<string, Compiled[]>;
     completion?: { triggerCharacters: string[]; provideCompletionItems: (m: unknown, p: unknown) => { suggestions: { label: string; insertText: string; detail?: string }[] } };
     hover?: { provideHover: (m: unknown, p: unknown) => { contents: { value: string }[] } | null };
   } = {};
@@ -18,8 +32,9 @@ function capture() {
     languages: {
       register: () => {},
       setLanguageConfiguration: () => {},
-      setMonarchTokensProvider: (_id: string, def: { tokenizer: Record<string, Rule[]> }) => {
-        got.tokenizer = def.tokenizer;
+      setMonarchTokensProvider: (id: string, def: object) => {
+        // A copy: Monaco's compiler writes into the definition it compiles.
+        got.tokenizer = compile(id, structuredClone(def)).tokenizer as unknown as Record<string, Compiled[]>;
       },
       registerCompletionItemProvider: (_id: string, provider: typeof got.completion) => {
         got.completion = provider;
@@ -32,17 +47,30 @@ function capture() {
       CompletionItemInsertTextRule: { InsertAsSnippet: 4 },
     },
   };
-  registerAskl(fake as unknown as typeof import('monaco-editor'));
+  return { got, monaco: fake as unknown as typeof import('monaco-editor') };
+}
+
+/** What `registerAskl` hands to Monaco, with the engine's document (the snapshot) arrived. */
+function capture() {
+  const { got, monaco } = fakeMonaco();
+  registerAskl(monaco);
+  applyLanguage(monaco, structuredClone(DOCUMENT));
   return got;
 }
 
-/** The token the first rule of `state` that matches at the start of `text` gives. */
-function tokenOf(tokenizer: Record<string, Rule[]>, state: string, text: string): unknown {
+/**
+ * The token the first rule of `state` that matches at the start of `text`
+ * gives, as Monaco's lexer picks it: a `cases` action is decided on the text
+ * the rule matched.
+ */
+function tokenOf(tokenizer: Record<string, Compiled[]>, state: string, text: string): unknown {
   for (const rule of tokenizer[state]) {
-    if (!Array.isArray(rule)) continue;
-    const [re, action] = rule;
-    const m = new RegExp(`^(?:${re.source})`).exec(text);
+    const m = rule.resolveRegex(state).exec(text);
     if (m && m[0].length > 0) {
+      let action = rule.action as { test?: (id: string, m: string[], s: string, eos: boolean) => unknown } | string;
+      if (typeof action === 'object' && action !== null && typeof action.test === 'function') {
+        action = action.test(m[0], m, state, m[0].length === text.length) as typeof action;
+      }
       return typeof action === 'object' && action !== null && 'token' in action
         ? (action as { token: unknown }).token
         : action;
@@ -434,37 +462,63 @@ describe('askl language: the order of hiding words, forced and unnest (L4b)', ()
 });
 
 describe('askl language: the editor colours every word of the engine, and no other', () => {
-  // The words of the language as the engine (askld) has them, written out
-  // here so that a word the engine gains or drops is one line in this test
-  // and one in `ASKL_WORDS`:
-  //  - statement: the grammar's own words (`askl.pest`: forced_kw, hide_kw,
-  //    unhide_kw, any_kw) and the builder's (`verb/generic/mod.rs`, each
-  //    word's `NAME`);
-  //  - relationship: `Word::ALL` in `relationship.rs`;
-  //  - logical, source: or_kw, and_kw, not_kw; union_kw, where_kw;
-  //  - kind: what `any( … )` cancels (`build_any_kind`, `verb/hiding.rs`);
-  //  - literal: `boolean` in `askl.pest`.
+  // The words where they stand, grouped by the kinds the engine serves:
+  //  - statement: the type words, `project`, `package`, the sources, the
+  //    hiding words, the statement words, the literals of a layer;
+  //  - relationship; logical; source: the set words `union` and `where`;
+  //  - kind: what `any( … )` cancels (the document's `anyKinds`);
+  //  - literal: the values `true` and `false` (`boolean` in `askl.pest`), no
+  //    word of the language.
+  const ofKind = (...kinds: string[]) => DOCUMENT.words.filter((w) => kinds.includes(w.kind)).map((w) => w.text);
   const ENGINE = {
-    statement: [
-      'all', 'any', 'context', 'data', 'dir', 'ephemeral_instance', 'ephemeral_ref',
-      'ephemeral_symbol', 'field', 'file', 'forced', 'func', 'hide', 'label', 'layer',
-      'limits', 'loc', 'macro', 'method', 'mod', 'nested', 'package', 'project', 'quiet',
-      'search', 'some', 'symbol', 'type', 'unhide', 'unnest', 'use',
-    ],
-    relationship: ['calls', 'declares', 'has', 'holds', 'reads', 'refs', 'takes', 'writes'],
-    logical: ['and', 'not', 'or'],
-    source: ['union', 'where'],
-    kind: ['package', 'project', 'relationship', 'type'],
-    literal: ['false', 'true'],
+    statement: ofKind('type', 'project', 'package', 'source', 'hiding', 'statement', 'layerLiteral'),
+    relationship: ofKind('relationship'),
+    logical: ofKind('logical'),
+    source: ofKind('set'),
+    kind: (DOCUMENT.monarch as { anyKinds?: string[] }).anyKinds ?? [],
+    literal: ['true', 'false'],
   };
-  const sorted = (words: readonly string[] | undefined) => [...(words ?? [])].sort();
 
-  it('lists the engine\'s words, each list in one place', () => {
-    expect(ASKL_WORDS).toBeDefined();
+  it('groups every served word, each in one group', () => {
     for (const [group, words] of Object.entries(ENGINE)) {
-      expect(sorted(ASKL_WORDS?.[group as keyof typeof ENGINE]), group).toEqual(words);
+      expect(words.length, group).toBeGreaterThan(0);
     }
-    expect(Object.keys(ASKL_WORDS ?? {}).sort()).toEqual(Object.keys(ENGINE).sort());
+    const grouped = [...ENGINE.statement, ...ENGINE.relationship, ...ENGINE.logical, ...ENGINE.source];
+    expect([...grouped].sort()).toEqual(DOCUMENT.words.map((w) => w.text).sort());
+  });
+
+  it('holds no word list and no grammar of its own: both are the engine\'s', () => {
+    // Every source file of the app but the tests.
+    const files: string[] = [];
+    const walk = (dir: string) => {
+      for (const name of readdirSync(dir)) {
+        const path = join(dir, name);
+        if (statSync(path).isDirectory()) walk(path);
+        else if (/\.(ts|tsx)$/.test(name) && !/\.test\.ts$/.test(name)) files.push(path);
+      }
+    };
+    walk(join(__dirname, '..'));
+    expect(files.length).toBeGreaterThan(10);
+    const words = new Set(DOCUMENT.words.map((w) => w.text));
+    for (const file of files) {
+      const text = readFileSync(file, 'utf8');
+      if (file.endsWith('monaco-askl-language.tsx')) {
+        // The one tokenizer askl gets is the served one.
+        expect(text).not.toMatch(/tokenizer\s*:/);
+        expect(Array.from(text.matchAll(/setMonarchTokensProvider\(([^)]*)\)/g)).map((m) => m[1])).toEqual([
+          'LANGUAGE_ID, document.monarch',
+        ]);
+      }
+      expect(text, file).not.toMatch(/tests\/mock\/language/);
+      // No list of three or more of the engine's words: an array literal of
+      // quoted words alone.
+      for (const list of Array.from(text.matchAll(/\[([^\[\]]*)\]/g))) {
+        if (!/^(?:\s*['"][A-Za-z_][A-Za-z0-9_]*['"]\s*,?)*\s*$/.test(list[1])) continue;
+        const items = Array.from(list[1].matchAll(/['"]([A-Za-z_][A-Za-z0-9_]*)['"]/g)).map((m) => m[1]);
+        const known = items.filter((item) => words.has(item));
+        expect(known.length >= 3 ? `${file}: [${known.join(', ')}]` : '', file).toBe('');
+      }
+    }
   });
 
   it('colours each word where it stands', () => {
@@ -553,35 +607,14 @@ describe('askl language: the editor completes and explains every word it colours
     suggestions().filter(
       (s) => s.label.startsWith(word) && new RegExp(`^${word}(?![A-Za-z0-9_])`).test(s.insertText),
     );
-  const coloured = () => Object.values(ASKL_WORDS).flat() as string[];
+  const served = () => DOCUMENT.words.map((w) => w.text);
 
-  it('offers and explains every coloured word but the named values', () => {
-    for (const word of coloured()) {
-      if ((NOT_WORDS as readonly string[]).includes(word)) continue;
+  it('offers and explains every word the engine serves', () => {
+    expect(served().length).toBeGreaterThan(0);
+    for (const word of served()) {
       expect(offering(word).length, `${word} is completed`).toBeGreaterThan(0);
       expect(hoverText(word), `${word} is explained`).toContain(`**${word}**`);
     }
-  });
-
-  it('names its exceptions: arguments and values, never a word a statement writes', () => {
-    expect([...NOT_WORDS].sort()).toEqual(['false', 'relationship', 'true']);
-    for (const word of NOT_WORDS) {
-      expect(coloured(), word).toContain(word);
-      for (const group of ['statement', 'relationship', 'logical', 'source'] as const) {
-        expect(ASKL_WORDS[group] as readonly string[], `${word} in ${group}`).not.toContain(word);
-      }
-    }
-  });
-
-  it('knows the words of the language: the engine\'s list', () => {
-    const words = Array.from(new Set(coloured().filter((w) => !(NOT_WORDS as readonly string[]).includes(w)))).sort();
-    expect(words).toEqual([
-      'all', 'and', 'any', 'calls', 'context', 'data', 'declares', 'dir', 'ephemeral_instance',
-      'ephemeral_ref', 'ephemeral_symbol', 'field', 'file', 'forced', 'func', 'has', 'hide', 'holds',
-      'label', 'layer', 'limits', 'loc', 'macro', 'method', 'mod', 'nested', 'not', 'or', 'package',
-      'project', 'quiet', 'reads', 'refs', 'search', 'some', 'symbol', 'takes', 'type', 'unhide',
-      'union', 'unnest', 'use', 'where', 'writes',
-    ]);
   });
 
   it('completes the type words bare, and says what each selects', () => {
@@ -652,5 +685,67 @@ describe('askl language: the editor completes and explains every word it colours
     expect(text).toMatch(/\*\*not\*\* \(operator\)/);
     expect(text).toContain('"main" and not "x"');
     expect(text).toContain('never a source');
+  });
+});
+
+describe('askl language: the editor loads the language from the engine', () => {
+  const answer = (body: unknown, status = 200) =>
+    Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
+  const unreachable = () => Promise.reject(new TypeError('Failed to fetch'));
+
+  it('before the document arrives: no colours, and completion and hover still work', () => {
+    const { got, monaco } = fakeMonaco();
+    registerAskl(monaco);
+    expect(got.tokenizer).toBeUndefined();
+    expect(servedWords(monaco)).toEqual([]);
+    const labels = got.completion!.provideCompletionItems(model(''), position).suggestions.map((s) => s.label);
+    expect(labels).toContain('forced');
+    expect(got.hover!.provideHover(model('forced'), position)?.contents.map((c) => c.value).join(' ')).toContain('forced');
+  });
+
+  it('colours once the engine answers, and asks no more after that', async () => {
+    const { got, monaco } = fakeMonaco();
+    registerAskl(monaco);
+    let asked = 0;
+    const engine = () => {
+      asked += 1;
+      return answer(DOCUMENT);
+    };
+    expect(await loadAsklLanguage(monaco, engine)).toBe(true);
+    expect(tokenOf(got.tokenizer!, 'root', 'calls ')).toBe('keyword');
+    expect(servedWords(monaco).map((w) => w.text)).toEqual(DOCUMENT.words.map((w) => w.text));
+    expect(got.hover!.provideHover(model('calls'), position)?.contents[0].value).toBe('**calls** (relationship word)');
+    expect(await loadAsklLanguage(monaco, engine)).toBe(true);
+    expect(asked).toBe(1);
+  });
+
+  it('asks again on the next call when the engine could not be reached, or did not answer the document', async () => {
+    const { got, monaco } = fakeMonaco();
+    registerAskl(monaco);
+    expect(await loadAsklLanguage(monaco, unreachable)).toBe(false);
+    expect(await loadAsklLanguage(monaco, () => answer('no', 503))).toBe(false);
+    expect(await loadAsklLanguage(monaco, () => answer({ words: 'func' }))).toBe(false);
+    expect(got.tokenizer).toBeUndefined();
+    expect(await loadAsklLanguage(monaco, () => answer(DOCUMENT))).toBe(true);
+    expect(tokenOf(got.tokenizer!, 'root', 'where ')).toBe('keyword.operator');
+  });
+
+  it('sends one request while one is out', async () => {
+    const { monaco } = fakeMonaco();
+    registerAskl(monaco);
+    let asked = 0;
+    let release: () => void = () => {};
+    const engine = () => {
+      asked += 1;
+      return new Promise<Response>((resolve) => {
+        release = () => resolve(new Response(JSON.stringify(DOCUMENT)));
+      });
+    };
+    const first = loadAsklLanguage(monaco, engine);
+    const second = loadAsklLanguage(monaco, engine);
+    release();
+    expect(await first).toBe(true);
+    expect(await second).toBe(true);
+    expect(asked).toBe(1);
   });
 });

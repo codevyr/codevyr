@@ -2,46 +2,89 @@
 // ID: 'askl'
 import * as monaco from 'monaco-editor';
 
-/**
- * THE WORDS OF THE LANGUAGE, as the engine (askld) has them, one list per
- * place a word stands. The tokenizer's rules are built from these lists and
- * from nothing else, so a word the engine gains or drops is one line here
- * (and one in the test that lists them, `monaco-askl-language.test.ts`).
- */
-export const ASKL_WORDS = {
-    /**
-     * The words a statement writes: the grammar's own (`askl.pest`:
-     * `forced_kw`, `hide_kw`, `unhide_kw`, `any_kw`) and the builder's
-     * (`verb/generic/mod.rs`, each word's `NAME`).
-     */
-    statement: [
-        'func', 'file', 'mod', 'dir', 'type', 'data', 'macro', 'field', 'method', 'any',
-        'all', 'quiet', 'some', 'symbol', 'context', 'limits', 'unnest', 'nested',
-        'hide', 'unhide', 'forced', 'project', 'package', 'label', 'use',
-        'loc', 'search', 'layer', 'ephemeral_symbol', 'ephemeral_instance', 'ephemeral_ref',
-    ],
-    /** Each says how its statement is reached from its parent (`Word::ALL`, `relationship.rs`). */
-    relationship: ['has', 'refs', 'declares', 'holds', 'calls', 'writes', 'takes', 'reads'],
-    /** Over tests (`or_kw`, `and_kw`, `not_kw`). Not verbs: a `(` after them is a group. */
-    logical: ['or', 'and', 'not'],
-    /** `union` between sources, `where` before the tests that filter a source (`union_kw`, `where_kw`). */
-    source: ['union', 'where'],
-    /** The kinds `any( … )` cancels (`build_any_kind`, `verb/hiding.rs`). */
-    kind: ['type', 'project', 'package', 'relationship'],
-    /** Argument literals (`boolean`). */
-    literal: ['true', 'false'],
-} as const satisfies Record<string, readonly string[]>;
+/** The editor's id of the language. */
+const LANGUAGE_ID = 'askl';
 
 /**
- * What the editor colours that is no word of the language: an argument of
- * `any( … )` (`relationship`) and the values `true` and `false`. Every other
- * word of `ASKL_WORDS` is offered by completion and explained on hover; the
- * test walks the lists, so a word added there without either fails it.
+ * One word of the language as the engine serves it (`GET /v1/language`): its
+ * text and its kind, as the engine names its kinds (`type`, `project`,
+ * `package`, `relationship`, `source`, `hiding`, `statement`, `logical`,
+ * `set`, `layerLiteral`).
  */
-export const NOT_WORDS = ['relationship', 'true', 'false'] as const;
+export interface ServedWord {
+    text: string;
+    kind: string;
+}
 
-/** The relationship words: each says how its statement is reached from its parent. */
-const RELATIONSHIP_WORDS: readonly string[] = ASKL_WORDS.relationship;
+/**
+ * THE LANGUAGE AS THE ENGINE SERVES IT: its words, and the highlighting
+ * grammar, a Monarch definition as JSON whose word arrays the engine filled
+ * from those words. The editor keeps no grammar and no word list of its own.
+ */
+export interface LanguageDocument {
+    words: ServedWord[];
+    monarch: monaco.languages.IMonarchLanguage;
+}
+
+/** The document each Monaco has been given, and the request out for it. */
+const served = new WeakMap<object, LanguageDocument>();
+const asking = new WeakMap<object, Promise<boolean>>();
+
+function isLanguageDocument(value: unknown): value is LanguageDocument {
+    const document = value as Partial<LanguageDocument> | null;
+    return (
+        typeof document === 'object' && document !== null &&
+        Array.isArray(document.words) &&
+        document.words.every((word) => typeof word?.text === 'string' && typeof word?.kind === 'string') &&
+        typeof document.monarch === 'object' && document.monarch !== null &&
+        typeof document.monarch.tokenizer === 'object'
+    );
+}
+
+/** The words `monaco` has been served; none before the document arrives. */
+export function servedWords(monaco: typeof import('monaco-editor')): readonly ServedWord[] {
+    return served.get(monaco)?.words ?? [];
+}
+
+/** Colour askl text with the engine's grammar, and know its words. */
+export function applyLanguage(monaco: typeof import('monaco-editor'), document: LanguageDocument) {
+    monaco.languages.setMonarchTokensProvider(LANGUAGE_ID, document.monarch);
+    served.set(monaco, document);
+}
+
+/**
+ * ASK THE ENGINE FOR THE LANGUAGE (`fetchDocument`), unless its answer has
+ * arrived or a request is out; resolves `true` once the text is coloured.
+ * THE ONE RETRY RULE: the editor asks when it starts and, as long as no
+ * answer has arrived, again each time a query is run. Until then the text is
+ * uncoloured and everything else works; there is no bundled copy to fall
+ * back on.
+ */
+export function loadAsklLanguage(
+    monaco: typeof import('monaco-editor'),
+    fetchDocument: () => Promise<Response>,
+): Promise<boolean> {
+    if (served.has(monaco)) return Promise.resolve(true);
+    const out = asking.get(monaco);
+    if (out) return out;
+    const ask = (async () => {
+        try {
+            const response = await fetchDocument();
+            if (!response.ok) return false;
+            const document: unknown = await response.json();
+            if (!isLanguageDocument(document)) return false;
+            applyLanguage(monaco, document);
+            return true;
+        } catch {
+            return false;
+        }
+    })();
+    asking.set(monaco, ask);
+    void ask.then(() => {
+        if (asking.get(monaco) === ask) asking.delete(monaco);
+    });
+    return ask;
+}
 
 /**
  * The type words but `any`: what each selects (the docs' "Type Selectors"
@@ -175,16 +218,8 @@ const WORD_HOVERS: Record<string, { title: string; text: string }> = {
     },
 };
 
-/**
- * A rule's pattern for any of `words`, guarded by `\b` like the grammar's
- * `!XID_CONTINUE` (so `order` stays an identifier), then by `guard`.
- */
-function anyWord(words: readonly string[], guard = ''): RegExp {
-    return new RegExp(`(?:${words.join('|')})\\b${guard}`);
-}
-
 export function registerAskl(monaco: typeof import('monaco-editor')) {
-    const languageId = 'askl';
+    const languageId = LANGUAGE_ID;
 
     // 1) Register the language id
     monaco.languages.register({ id: languageId, extensions: ['.askl'], aliases: ['ASKL', 'askl'] });
@@ -221,156 +256,8 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
         wordPattern: /(-?\d*\.\d\w*)|(@[A-Za-z_]\w*)|(\#[A-Za-z_]\w*)|([^\`~!@#\$%\^&*\(\)\-=\+\[\{\]\}\\\|;:'",\.<>\/?\s]+)/g,
     });
 
-    // 3) Monarch tokenizer
-    // Note: JavaScript regex lacks full Unicode XID support. If you need full XID_START/XID_CONTINUE,
-    // consider expanding `identStart/identContinue` using \p{ID_Start}/\p{ID_Continue} and a runtime that supports it.
-    const identStart = /[A-Za-z_]/;
-    const identContinue = /[A-Za-z0-9_]/;
-
-    monaco.languages.setMonarchTokensProvider(languageId, {
-        defaultToken: 'text',
-        tokenPostfix: '.askl',
-
-        // Brackets
-        brackets: [
-            { open: '{', close: '}', token: 'delimiter.bracket' },
-            { open: '(', close: ')', token: 'delimiter.parenthesis' },
-            { open: '[', close: ']', token: 'delimiter.array' },
-        ],
-
-        // Escapes (keep minimal; grammar doesn't define escapes, but highlighting won't hurt)
-        escapes: /\\(?:[\\\"nrt])/,
-
-        // Regex pieces
-        ident: new RegExp(`${identStart.source}${identContinue.source}*`),
-
-        // Root state
-        tokenizer: {
-            root: [
-                // Whitespace
-                { include: '@whitespace' },
-
-                // Comments: // ... and /* ... */
-                [/\/\/.*$/, 'comment'],
-                [/\/\*/, 'comment', '@comment'],
-
-                // Delimiters & operators
-                [/\{/, 'delimiter.bracket', '@pushScope'],
-                [/\}/, 'delimiter.bracket'],
-                [/\(/, 'delimiter.parenthesis'],
-                [/\)/, 'delimiter.parenthesis'],
-                [/[,;=]/, 'delimiter'],
-
-                // Typed string prefixes glued to the opening quote: g"..." is
-                // a glob pattern; re"..." is reserved; anything else is
-                // rejected by the parser. Must precede the verb-name rule so
-                // e.g. file"..." highlights as an invalid prefix, not a verb.
-                [/g(?=\")/, 'type'],
-                [/[a-zA-Z]+(?=\")/, 'invalid'],
-
-                // Plain filter / quoted_string: "..."
-                [/\"/, { token: 'string.quote', bracket: '@open', next: '@string' }],
-
-                // Label shortcut: @ident
-                [/@[a-zA-Z_]\w*/, { token: 'keyword', next: '@maybeCall' }],
-
-                // Use shortcut: #ident
-                [/#[a-zA-Z_]\w*/, { token: 'keyword', next: '@maybeCall' }],
-
-                // Boolean operators over predicate verbs (guarded by \b like
-                // the grammar's !XID_CONTINUE, so `order` stays an ident),
-                // `union` between sources, and `where` before the tests that
-                // filter a source. Not verbs: a `(` after them is a group.
-                [anyWord([...ASKL_WORDS.logical, ...ASKL_WORDS.source]), 'keyword.operator'],
-
-                // The words of a statement (without @)
-                [anyWord([...ASKL_WORDS.statement, ...ASKL_WORDS.relationship]), {
-                    token: 'keyword', next: '@maybeCall',
-                }],
-
-                // Generic identifier (could be a bareword)
-                [/@ident/, 'identifier'],
-            ],
-
-            // Handle nested scopes for better folding/highlighting of blocks
-            pushScope: [
-                // Enter a block, and keep tokenizing like root; pop when a matching '}' is found
-                { include: 'root' },
-                [/\}/, 'delimiter.bracket', '@pop'],
-            ],
-
-            // After a @verb: maybe arguments in parens
-            maybeCall: [
-                { include: '@whitespace' },
-                [/\(/, 'delimiter.parenthesis', '@inCall'],
-                // No arguments, go back to root
-                ['', '', '@pop'],
-            ],
-
-            // Inside ( ... ) for verb_arguments (positional, named, or both),
-            // and the bare words of `forced(calls and writes)`
-            inCall: [
-                { include: '@whitespace' },
-                [anyWord(ASKL_WORDS.logical), 'keyword.operator'],
-                [anyWord(ASKL_WORDS.relationship, '(?!\\s*=)'), 'keyword'],
-                // The kind in `any(type)`: a bare word, never a verb with
-                // its own arguments (`package("x")` inside `hide( … )`).
-                [anyWord(ASKL_WORDS.kind, '(?!\\s*[=(])'), 'keyword'],
-                // Named argument: ident = <value>
-                [/@ident(?=\s*=)/, 'variable', '@namedArg'],
-                // Booleans before the generic ident rule, and guarded by \b
-                // like the grammar's !XID_CONTINUE, so `trueish` is not a
-                // keyword followed by junk.
-                [anyWord(ASKL_WORDS.literal), 'keyword'],
-                // 64-bit integer literal, optional sign
-                [/-?\d+/, 'number'],
-                // Typed string prefixes: g"..." glob, others invalid
-                [/g(?=\")/, 'type'],
-                [/[a-zA-Z]+(?=\")/, 'invalid'],
-                // Positional argument: quoted string
-                [/\"/, { token: 'string.quote', next: '@string' }],
-                [/[,]/, 'delimiter'],
-                [/\)/, 'delimiter.parenthesis', '@pop'],
-            ],
-
-            namedArg: [
-                { include: '@whitespace' },
-                [/=/, 'delimiter'],
-                { include: '@whitespace' },
-                // Primitive literals (see inCall)
-                [anyWord(ASKL_WORDS.literal), { token: 'keyword', next: '@pop' }],
-                [/-?\d+/, { token: 'number', next: '@pop' }],
-                // Typed string prefixes: g"..." glob, others invalid
-                [/g(?=\")/, 'type'],
-                [/[a-zA-Z]+(?=\")/, 'invalid'],
-                [/\"/, { token: 'string.quote', next: '@string', nextEmbedded: '' }],
-                // After string, return to inCall
-                ['', '', '@pop'],
-            ],
-
-            // Standard string (plain_filter, quoted_string)
-            string: [
-                [/[^\\\"]+/, 'string'],
-                [/@escapes/, 'string.escape'],
-                [/\"/, { token: 'string.quote', bracket: '@close', next: '@pop' }],
-            ],
-
-            comment: [
-                [/[^\*]+/, 'comment'],
-                [/\*\//, 'comment', '@pop'],
-                [/\*/, 'comment']
-            ],
-
-            whitespace: [
-                [/\s+/, 'white'],
-            ],
-
-            // Recognize generic identifiers
-            ident: [
-                [/@ident/, 'identifier']
-            ],
-        },
-    } as monaco.languages.IMonarchLanguage);
+    // 3) The tokenizer is the engine's: `loadAsklLanguage` registers it when
+    //    the document arrives.
 
     // 4) Basic autocomplete / snippets
     monaco.languages.registerCompletionItemProvider(languageId, {
@@ -774,7 +661,7 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                     ],
                 };
             }
-            if (RELATIONSHIP_WORDS.includes(word.word)) {
+            if (servedWords(monaco).some((served) => served.kind === 'relationship' && served.text === word.word)) {
                 return {
                     contents: [
                         { value: `**${word.word}** (relationship word)` },

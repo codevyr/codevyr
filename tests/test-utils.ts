@@ -89,7 +89,33 @@ export async function interceptGraphEndpoints(page: Page) {
   });
 }
 
-export async function loadApp(page: Page, { mockProjects = true } = {}) {
+/**
+ * The engine's language document (`GET /v1/language`: its words and the
+ * editor's highlighting grammar), as the snapshot `mock/language.json` holds
+ * it (`npm run language:snapshot` refreshes it).
+ */
+export const languageDocument = readFileSync(resolve(mockDir, 'language.json'), 'utf-8');
+
+/** Answer `GET /v1/language` from the snapshot, so the editor colours its text. */
+export async function interceptLanguage(page: Page) {
+  await page.route('**/v1/language', async route => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      headers: { 'Access-Control-Allow-Origin': '*' },
+      body: languageDocument,
+    });
+  });
+}
+
+/**
+ * Open the app. The engine's language document is served from the snapshot
+ * unless `language` is false (a spec that answers the route itself).
+ */
+export async function loadApp(page: Page, { mockProjects = true, language = true } = {}) {
+  if (language) {
+    await interceptLanguage(page);
+  }
   if (mockProjects) {
     // Return empty project list to suppress "Failed to load projects" errors.
     // Tests that provide their own project data should pass { mockProjects: false }.
