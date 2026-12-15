@@ -593,6 +593,23 @@ describe('askl language: the editor completes and explains every word it colours
     expect(byLabel.get('data')?.detail).toMatch(/^type word: data symbols/);
   });
 
+  it('completes `field` and `method` as it completes every type word', () => {
+    const byLabel = new Map(suggestions().map((s) => [s.label, s]));
+    for (const word of ['field', 'method']) {
+      expect(offering(word).map((s) => s.insertText), word).toEqual([word]);
+      expect(byLabel.get(word)?.detail, word).toMatch(/^type word: field symbols/);
+      expect(byLabel.get(word)?.detail, word).toContain(`${word}("name")`);
+      const said = hoverText(word);
+      expect(said, word).toContain(`**${word}** (type word)`);
+      expect(said, word).toContain('and no other');
+      expect(said, word).toContain(`${word}("handler")`);
+      expect(said, word).toContain(`all where ${word}`);
+    }
+    expect(hoverText('field')).toContain('type("file_operations") { has field }');
+    expect(hoverText('field')).toContain('`method` is the same word');
+    expect(hoverText('method')).toContain('`field` is the same word');
+  });
+
   it('explains the type words: bare a test of their statement, with a name a start', () => {
     const func = hoverText('func');
     expect(func).toMatch(/\*\*func\*\* \(type word\)/);

@@ -44,9 +44,8 @@ export const NOT_WORDS = ['relationship', 'true', 'false'] as const;
 const RELATIONSHIP_WORDS: readonly string[] = ASKL_WORDS.relationship;
 
 /**
- * The type words but `any`, `field` and `method` (completed with a name):
- * what each selects (the docs' "Type Selectors" sections) and an example of
- * the bare word as a test, from the same section.
+ * The type words but `any`: what each selects (the docs' "Type Selectors"
+ * sections) and an example of the bare word as a test, from the same section.
  */
 const TYPE_WORDS: Record<string, { selects: string; bare: string }> = {
     func: { selects: 'Function symbols.', bare: 'file("/main.go") { func }' },
@@ -56,6 +55,18 @@ const TYPE_WORDS: Record<string, { selects: string; bare: string }> = {
     mod: { selects: 'Module/package symbols.', bare: 'mod("pkg") { func }' },
     file: { selects: 'File symbols.', bare: 'dir("/src") { file }' },
     dir: { selects: 'Directory symbols.', bare: 'dir("/") { file }' },
+    field: {
+        selects:
+            'Field symbols: struct members that act as function pointer dispatch points (C), or interface ' +
+            'method signatures (Go); `method` is the same word.',
+        bare: 'type("file_operations") { has field }',
+    },
+    method: {
+        selects:
+            'Field symbols: struct members that act as function pointer dispatch points (C), or interface ' +
+            'method signatures (Go); `field` is the same word.',
+        bare: 'type("Reader") { has method }',
+    },
 };
 
 /** What a type word says it is in its completion: its selection, lower-cased, without the full stop. */
@@ -87,20 +98,6 @@ const WORD_HOVERS: Record<string, { title: string; text: string }> = {
             },
         ]),
     ),
-    field: {
-        title: '**field** (type word)',
-        text:
-            'Field symbols: struct members that act as function pointer dispatch points (C), or interface ' +
-            'method signatures (Go); `method` is the same word. `field("read")` matches any field whose last ' +
-            'component is read, `field("file_operations.read")` the one; bare, a test: ' +
-            '`type("file_operations") { has field }`.',
-    },
-    method: {
-        title: '**method** (type word)',
-        text:
-            'The same word as `field`: field symbols, struct members that act as dispatch points (C) or ' +
-            'interface method signatures (Go): `method("Read")`.',
-    },
     project: {
         title: '**project** (test)',
         text:
@@ -556,22 +553,6 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
                     insertText: 'g"${1:pattern*}"',
                     insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
                     detail: 'glob pattern: * matches any run of characters; smart case',
-                    range: range,
-                },
-                {
-                    label: 'field',
-                    kind: monaco.languages.CompletionItemKind.Function,
-                    insertText: 'field("${1:name}")',
-                    insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                    detail: 'selector: struct field / dispatch point',
-                    range: range,
-                },
-                {
-                    label: 'method',
-                    kind: monaco.languages.CompletionItemKind.Function,
-                    insertText: 'method("${1:name}")',
-                    insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                    detail: 'selector: interface method (alias for field)',
                     range: range,
                 },
                 {
