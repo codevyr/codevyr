@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { BeforeMount, Editor, OnMount } from '@monaco-editor/react';
+import { keepKeysInEditor } from './lib/editor_keys';
 import { fetchQueryMarkdown, Projection } from './askld';
 import type { QueryRun } from './lib/query_run';
 
@@ -36,7 +37,10 @@ export function MarkdownView({
         language={language}
         value={content}
         beforeMount={beforeMount}
-        onMount={onMount}
+        onMount={(editor, monaco) => {
+          keepKeysInEditor(editor);
+          onMount?.(editor, monaco);
+        }}
         options={{
           readOnly: true,
           automaticLayout: true,

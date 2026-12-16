@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useImperativeHandle, useRef } from "react";
 import { Editor, Monaco } from '@monaco-editor/react';
+import { keepKeysInEditor } from './lib/editor_keys';
 import type { editor as MonacoEditor, IRange } from 'monaco-editor';
 import { Node, Edge, Graph, GraphObject, QueryStatement } from './graph';
 import { setupEditorTestApis } from './testing/editor_test_utils';
@@ -411,6 +412,7 @@ export const EditorComponent = React.forwardRef<EditorHandle, EditorProps>(funct
 
     const handleEditorDidMount = useCallback((editorInstance: MonacoEditor.IStandaloneCodeEditor) => {
         editorInstanceRef.current = editorInstance;
+        keepKeysInEditor(editorInstance);
         const cleanup = setupEditorTestApis(editorInstance);
         testCleanupRef.current = cleanup;
     }, []);

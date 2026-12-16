@@ -1,6 +1,7 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { Editor, Monaco } from "@monaco-editor/react";
+import { keepKeysInEditor } from "./lib/editor_keys";
 import type * as monaco from 'monaco-editor';
 import * as monacoEditor from 'monaco-editor';
 import { getLineColumnFromOffset, parseOffset, type OffsetValue } from './lib/offsets';
@@ -129,6 +130,7 @@ export function CodeViewer({ editorParams }: CodeViewerProps) {
 
     const handleEditorDidMount = useCallback((editor: monaco.editor.IStandaloneCodeEditor, monacoInstance: Monaco) => {
         editorRef.current = editor;
+        keepKeysInEditor(editor);
         registerMakefile(monacoInstance);
 
         if (layoutListenerRef.current) {
