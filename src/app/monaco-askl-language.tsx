@@ -235,8 +235,18 @@ export function registerAskl(monaco: typeof import('monaco-editor')) {
             ['[', ']'],
             ['(', ')'],
         ],
+        // A STRING'S OPENER GETS ITS CLOSING QUOTE, AND A QUOTE THAT CLOSES A
+        // STRING GETS NONE. The pairs are the openers of the language's
+        // strings, `"` and `g"`; whether a quote closes a string, the grammar
+        // says (`notIn: ['string']`: the place is inside a string). Without
+        // the `g"` pair Monaco guesses instead: a quote right after a word
+        // character gets no partner, so `g"` stayed open and the quote typed
+        // to close it, after `*`, got one (`g"vfs_*""`). Monaco takes the
+        // longest opener that ends at the typed quote and makes that guess
+        // for one-character openers only.
         autoClosingPairs: [
-            { open: '"', close: '"' },
+            { open: '"', close: '"', notIn: ['string'] },
+            { open: 'g"', close: '"', notIn: ['string'] },
             { open: '{', close: '}' },
             { open: '(', close: ')' },
             { open: '[', close: ']' },
