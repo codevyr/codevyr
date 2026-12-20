@@ -328,6 +328,41 @@ export function useGraphLayout({
   const [layoutGen, setLayoutGen] = useState(0);
   const reactFlowInstanceRef = useRef<ReactFlowInstance | null>(null);
 
+  // A new answer is fitted to the canvas it is shown in. The canvas exists
+  // only while the graph's pane is shown (`graph_viewer.tsx`): an answer
+  // that arrives while it is hidden is fitted when the canvas comes back.
+  const pendingFitRef = useRef<FlowNode<GraphNodeData>[] | null>(null);
+  const fitPendingAnswer = useCallback(() => {
+    const fitNodes = pendingFitRef.current;
+    const instance = reactFlowInstanceRef.current;
+    if (!fitNodes || !instance || typeof document === 'undefined') return;
+    const rfEl = document.querySelector('.react-flow');
+    if (!rfEl) return;
+    const { width: vpW, height: vpH } = rfEl.getBoundingClientRect();
+    if (!(vpW > 0 && vpH > 0)) return;
+    pendingFitRef.current = null;
+    let gMinX = Infinity, gMaxX = -Infinity, gMinY = Infinity, gMaxY = -Infinity;
+    for (const n of fitNodes) {
+      if ((n as any).parentNode) continue;
+      const s = resolveNodeSize(n);
+      gMinX = Math.min(gMinX, n.position.x);
+      gMaxX = Math.max(gMaxX, n.position.x + s.width);
+      gMinY = Math.min(gMinY, n.position.y);
+      gMaxY = Math.max(gMaxY, n.position.y + s.height);
+    }
+    if (!Number.isFinite(gMinX)) return;
+    const gW = gMaxX - gMinX;
+    const gH = gMaxY - gMinY;
+    const zoom = Math.min(1, vpW / (gW * 1.4), vpH / (gH * 1.4));
+    const cx = (gMinX + gMaxX) / 2;
+    const cy = (gMinY + gMaxY) / 2;
+    instance.setViewport({
+      x: vpW / 2 - cx * zoom,
+      y: vpH / 2 - cy * zoom,
+      zoom,
+    });
+  }, []);
+
   // The server delivers already-split nodes (one per containment context);
   // merging same-name nodes stays a client-side view toggle.
   const mergedGraph = useMemo(
@@ -573,35 +608,10 @@ export function useGraphLayout({
     );
     setLayoutGen((g) => g + 1);
     if (shouldFitView) {
-      const rfEl = typeof document !== 'undefined' ? document.querySelector('.react-flow') : null;
-      if (rfEl) {
-        const { width: vpW, height: vpH } = rfEl.getBoundingClientRect();
-        let gMinX = Infinity, gMaxX = -Infinity, gMinY = Infinity, gMaxY = -Infinity;
-        for (const n of paddedNodes) {
-          if ((n as any).parentNode) continue;
-          const s = resolveNodeSize(n);
-          gMinX = Math.min(gMinX, n.position.x);
-          gMaxX = Math.max(gMaxX, n.position.x + s.width);
-          gMinY = Math.min(gMinY, n.position.y);
-          gMaxY = Math.max(gMaxY, n.position.y + s.height);
-        }
-        if (Number.isFinite(gMinX) && vpW > 0 && vpH > 0) {
-          const gW = gMaxX - gMinX;
-          const gH = gMaxY - gMinY;
-          const zoom = Math.min(1, vpW / (gW * 1.4), vpH / (gH * 1.4));
-          const cx = (gMinX + gMaxX) / 2;
-          const cy = (gMinY + gMaxY) / 2;
-          requestAnimationFrame(() => {
-            reactFlowInstanceRef.current?.setViewport({
-              x: vpW / 2 - cx * zoom,
-              y: vpH / 2 - cy * zoom,
-              zoom,
-            });
-          });
-        }
-      }
+      pendingFitRef.current = paddedNodes;
+      requestAnimationFrame(fitPendingAnswer);
     }
-  }, [buildFlowElements, mergedGraph, setEdges, setNodes]);
+  }, [buildFlowElements, fitPendingAnswer, mergedGraph, setEdges, setNodes]);
 
   // ── Test API setup ─────────────────────────────────────────────────
 
@@ -653,6 +663,7 @@ export function useGraphLayout({
     hierarchyRef,
     nodesRef,
     reactFlowInstanceRef,
+    fitPendingAnswer,
     focusNode,
     handleRelayout,
   };

@@ -32,6 +32,15 @@ async function openTab(page: Page, name: string) {
   await expect(selectedTab(page)).toHaveText(name);
 }
 
+/** Every console message React Flow writes, from now on. */
+function collectReactFlowWarnings(page: Page): string[] {
+  const messages: string[] = [];
+  page.on('console', (message) => {
+    if (message.text().includes('[React Flow]')) messages.push(message.text());
+  });
+  return messages;
+}
+
 async function currentQuery(page: Page) {
   return page.evaluate(() => (window as any).__asklGetQuery?.());
 }
@@ -89,6 +98,24 @@ test.describe('narrow screen', () => {
     await waitForGraphNodeCount(page, 3);
   });
 
+  test('the graph hidden behind the editor gives React Flow no size to complain about', async ({ page }) => {
+    const warnings = collectReactFlowWarnings(page);
+    await interceptGraphEndpoints(page);
+    await loadApp(page);
+    await expect(selectedTab(page)).toHaveText('Query');
+
+    // Through the graph and away from it again, then a width crossing.
+    await openTab(page, 'Graph');
+    await expect(page.locator('.react-flow').first()).toBeVisible();
+    await openTab(page, 'Query');
+    await page.setViewportSize(WIDE);
+    await expect(visibleTabsets(page)).toHaveCount(4);
+    await page.setViewportSize(PHONE);
+    await expect(visibleTabsets(page)).toHaveCount(1);
+
+    expect(warnings).toEqual([]);
+  });
+
   test('a failed query stays in the editor, and a problem shows its place in the editor', async ({ page }) => {
     await page.route('**/query**', (route) => route.fulfill({
       status: 400,
@@ -133,5 +160,28 @@ test.describe('wide screen', () => {
     await submitQuery(page);
     await waitForGraphNodeCount(page, 3);
     await expect(page.locator('.flexlayout__tab_button--selected')).toHaveText(['Explorer', 'Query', 'Graph', 'Code']);
+  });
+
+  test('the graph behind another answer tab keeps its view and gives React Flow nothing to complain about', async ({ page }) => {
+    const warnings = collectReactFlowWarnings(page);
+    await interceptGraphEndpoints(page);
+    await loadApp(page);
+    await page.locator('.monaco-editor').first().click();
+    await setEditorQuery(page, SUBMIT_QUERY);
+    await submitQuery(page);
+    await waitForGraphNodeCount(page, 3);
+
+    const viewport = page.locator('.react-flow__viewport');
+    await page.locator('.react-flow__pane').hover();
+    await page.mouse.wheel(0, -300);
+    await expect.poll(async () => viewport.getAttribute('style')).not.toBeNull();
+    const before = await viewport.getAttribute('style');
+
+    await tabButton(page, 'Problems').click();
+    await expect(page.locator('.react-flow')).toHaveCount(0);
+    await tabButton(page, 'Graph').click();
+    await expect(viewport).toHaveAttribute('style', before!);
+
+    expect(warnings).toEqual([]);
   });
 });

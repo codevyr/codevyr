@@ -10,6 +10,7 @@ import ReactFlow, {
   type Node as FlowNode,
   type NodeProps,
   type ReactFlowInstance,
+  type Viewport,
 } from 'reactflow';
 import * as ContextMenu from '@radix-ui/react-context-menu';
 import { type Edge as GraphEdge, type Graph, type HierarchyInfo, type Node as GraphNode, isDirectoryInstance, isSelfReference } from './graph';
@@ -25,6 +26,7 @@ import { occurrencePlace } from './lib/occurrence_place';
 import { GraphSearchBar } from './graph_search';
 import { useGraphSearch } from './lib/use_graph_search';
 import { isTextField } from './lib/text_field';
+import { useHasSize } from './lib/use_has_size';
 import { useScreenshot, type ScreenshotMode } from './lib/use_screenshot';
 import type { InteractionMode } from './lib/use_interaction_mode';
 import {
@@ -710,6 +712,7 @@ export const GraphViewer = forwardRef<GraphViewerHandle, GraphProps>(function Gr
     mergedGraph, layoutGen,
     positionsRef, hierarchyRef, nodesRef,
     reactFlowInstanceRef,
+    fitPendingAnswer,
     focusNode,
     handleRelayout,
   } = useGraphLayout({ graph, selectFile, fileContents, ensureFileContent, registerObject, revealDirectory, revealQueryRange, autoMerge });
@@ -786,7 +789,21 @@ export const GraphViewer = forwardRef<GraphViewerHandle, GraphProps>(function Gr
 
   const handleInit = useCallback((instance: ReactFlowInstance) => {
     reactFlowInstanceRef.current = instance;
+    fitPendingAnswer();
+  }, [reactFlowInstanceRef, fitPendingAnswer]);
+
+  // The canvas is drawn only while its pane has a box: a tab the layout does
+  // not show (the graph behind the editor on a narrow screen, or behind
+  // another answer tab) is `display: none`, and React Flow cannot draw in
+  // 0 × 0. The graph itself (nodes, positions, layout) lives above the
+  // canvas and stays; the canvas keeps its viewport across.
+  const paneRef = useRef<HTMLDivElement>(null);
+  const [savedViewport, setSavedViewport] = useState<Viewport | undefined>(undefined);
+  const handlePaneHidden = useCallback(() => {
+    setSavedViewport(reactFlowInstanceRef.current?.getViewport());
+    reactFlowInstanceRef.current = null;
   }, [reactFlowInstanceRef]);
+  const paneHasSize = useHasSize(paneRef, handlePaneHidden);
 
   const handleCenterGraph = useCallback(() => {
     if (nodes.length === 0) {
@@ -931,7 +948,7 @@ export const GraphViewer = forwardRef<GraphViewerHandle, GraphProps>(function Gr
         />
       )}
       {answerSign && <AnswerSignLine sign={answerSign} onOpenReport={onOpenReport} />}
-      <div className="flex-1 min-h-0 relative">
+      <div ref={paneRef} className="flex-1 min-h-0 relative">
         {search.isOpen && (
           <GraphSearchBar
             query={search.query}
@@ -945,6 +962,7 @@ export const GraphViewer = forwardRef<GraphViewerHandle, GraphProps>(function Gr
           />
         )}
         <MenuContext.Provider value={menuContextValue}>
+          {paneHasSize && (
             <ReactFlow
               className={effectiveMode === 'select' ? 'graph-select-mode' : undefined}
               nodes={nodes}
@@ -954,6 +972,7 @@ export const GraphViewer = forwardRef<GraphViewerHandle, GraphProps>(function Gr
               onNodesChange={handleNodesChange}
               onEdgesChange={handleEdgesChange}
               onInit={handleInit}
+              defaultViewport={savedViewport}
               minZoom={0.1}
               onPaneClick={handlePaneClick}
               onPaneContextMenu={handlePaneContextMenu}
@@ -971,6 +990,7 @@ export const GraphViewer = forwardRef<GraphViewerHandle, GraphProps>(function Gr
             >
               <Background gap={20} color="var(--graph-grid-color)" />
             </ReactFlow>
+          )}
         </MenuContext.Provider>
         <GraphLegend lines={legendLines} contains={mergedGraph.has_edges.length > 0} />
       </div>

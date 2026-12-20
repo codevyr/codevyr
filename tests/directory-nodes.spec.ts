@@ -475,7 +475,28 @@ test.describe('narrow screen: the graph reveals in the pane it names', () => {
     await expect(selected).toHaveText('main.go');
     expect((await viewer.boundingBox())!.width).toBeGreaterThanOrEqual(380);
 
-    await page.locator('.flexlayout__tab_button', { hasText: /^Graph$/ }).click();
+    // Back to the graph, which is drawn only while its tab is shown: by its
+    // button when the strip shows it, else by the strip's menu of the tabs
+    // it does not show. The strip scrolls when the selected tab changes, so
+    // where the button is can change between looking and clicking (a click
+    // lost that way is a known defect of the narrow layout, not this test's
+    // subject): the step is tried again until Graph is selected.
+    const graphButton = page.locator('.flexlayout__tab_button', { hasText: /^Graph$/ });
+    await expect(async () => {
+      if ((await selected.textContent()) === 'Graph') return;
+      await page.keyboard.press('Escape');
+      const strip = (await page.locator('.flexlayout__tabset_tabbar_inner:visible').boundingBox())!;
+      const button = (await graphButton.boundingBox())!;
+      if (button.x >= strip.x && button.x + button.width <= strip.x + strip.width) {
+        await graphButton.click({ timeout: 1000 });
+      } else {
+        await page.locator('.flexlayout__tab_button_overflow').click({ timeout: 1000 });
+        await page.locator('.flexlayout__popup_menu_item', { hasText: /^Graph$/ }).click({ timeout: 1000 });
+      }
+      await expect(selected).toHaveText('Graph', { timeout: 1000 });
+    }).toPass({ timeout: 15000 });
+    await expect(selected).toHaveText('Graph');
+    await expect(page.locator('[data-testid="graph-node-dir_cmd_kueue"]')).toBeVisible();
     await page.evaluate(() => {
       (window as any).__asklTapNode?.('dir_cmd_kueue');
     });
