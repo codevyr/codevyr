@@ -32,6 +32,11 @@ export function GraphSearchBar({
     } else if (e.key === 'Escape') {
       e.preventDefault();
       close();
+    } else if (e.key === 'f' && (e.ctrlKey || e.metaKey)) {
+      // Find again from the field itself, as from the graph: select what is
+      // typed. The key stays in the field (`lib/text_field.ts`).
+      e.preventDefault();
+      e.currentTarget.select();
     }
   };
 

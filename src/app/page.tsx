@@ -25,6 +25,7 @@ import { NO_RUN, nextRun, type QueryRun } from './lib/query_run';
 import type { AnswerSign } from './lib/answer_sign';
 import { showAnswer, showTab } from './lib/narrow_layout';
 import { useNarrowLayout } from './lib/use_narrow_layout';
+import { isTextField, keepKeysInTextFields } from './lib/text_field';
 
 
 const CODE_TABSET_ID = "code-tabset";
@@ -319,9 +320,7 @@ export default function Home() {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey)) return;
-      // Skip if focus is in Monaco editor (it handles its own shortcuts)
-      const el = e.target as HTMLElement;
-      if (el?.closest('.monaco-editor')) return;
+      if (isTextField(e.target)) return;
 
       if (e.key === 's') {
         e.preventDefault();
@@ -485,7 +484,11 @@ export default function Home() {
   }, [activeFileId, activeFileNonce, answerSign, autoMerge, codeTabs, codeTabsRef, effectiveMode, ensureFileContent, explorerReveal, fileContents, fileTreeCache, handleOpenFileFromExplorer, handleOpenReport, handleProblemSelect, handleProblemsChange, handleQueryExecuted, handleQueryRun, handleRevealDirectory, handleRevealQueryRange, handleSelectFile, lastExecuted, lastRun, panOnDrag, problems, query, queryGraph, registerObject, selectionOnDrag]);
 
   return (
-    <main className="flex h-full flex-col">
+    <main
+      className="flex h-full flex-col"
+      onKeyDown={keepKeysInTextFields}
+      onKeyUp={keepKeysInTextFields}
+    >
       <UnifiedToolbar
         onRunQuery={handleRunQuery}
         onSaveToFile={handleSaveToFile}

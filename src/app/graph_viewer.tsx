@@ -24,6 +24,7 @@ import { CodeFocus } from './code_viewer';
 import { occurrencePlace } from './lib/occurrence_place';
 import { GraphSearchBar } from './graph_search';
 import { useGraphSearch } from './lib/use_graph_search';
+import { isTextField } from './lib/text_field';
 import { useScreenshot, type ScreenshotMode } from './lib/use_screenshot';
 import type { InteractionMode } from './lib/use_interaction_mode';
 import {
@@ -728,17 +729,12 @@ export const GraphViewer = forwardRef<GraphViewerHandle, GraphProps>(function Gr
     });
   }, [searchOpen]);
 
-  // Ctrl+F opens graph search
+  // Ctrl+F opens graph search. In a text field the key is the field's; the
+  // search field itself handles it (`graph_search.tsx`).
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'f' && (e.ctrlKey || e.metaKey)) {
-        const el = e.target as HTMLElement;
-        const tag = el?.tagName;
-        // Allow Ctrl+F when no input is focused, or when the search input itself is focused
-        if ((tag === 'INPUT' || tag === 'TEXTAREA' || el?.isContentEditable) &&
-            el !== searchInputRef.current) {
-          return;
-        }
+        if (isTextField(e.target)) return;
         e.preventDefault();
         openSearch();
       }

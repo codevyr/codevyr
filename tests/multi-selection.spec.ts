@@ -107,3 +107,50 @@ test.describe('node selection', () => {
     expect(sourceFetched).toBe(false);
   });
 });
+
+// A key typed in a text field stays in the text field; the bare modifier keys
+// pass. The graph library decides the press and the release of a key in an
+// input separately: of a chord typed there (Ctrl+A) it used to count both
+// presses and only one release, keep Control as held, and Shift alone then no
+// longer added to the selection until the window lost the focus.
+test.describe('a chord typed in a text field', () => {
+  test('Shift+click still adds to the selection after Ctrl+A in the graph search', async ({ page }) => {
+    await setupGraph(page);
+    await page.locator('.react-flow__pane').click({ position: { x: 2, y: 2 } });
+    await page.keyboard.press('Control+f');
+    const input = page.locator('.graph-search-input');
+    await expect(input).toBeFocused();
+    await page.keyboard.type('run');
+    await page.keyboard.press('Control+a');
+    await expect(input).toBeFocused();
+    expect(await input.evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd]))
+      .toEqual([0, 3]);
+    await page.keyboard.press('Escape');
+    await expect(input).toHaveCount(0);
+
+    await nodeWrapper(page, '4').click();
+    await expect.poll(() => isNodeSelected(page, '4')).toBe(true);
+    await nodeWrapper(page, '22').click({ modifiers: ['Shift'] });
+    await expect.poll(() => isNodeSelected(page, '4')).toBe(true);
+    await expect.poll(() => isNodeSelected(page, '22')).toBe(true);
+  });
+
+  test('the graph search keeps its own keys: Ctrl+F selects its text, Enter moves to a match', async ({ page }) => {
+    await setupGraph(page);
+    await page.locator('.react-flow__pane').click({ position: { x: 2, y: 2 } });
+    await page.keyboard.press('Control+f');
+    const input = page.locator('.graph-search-input');
+    await expect(input).toBeFocused();
+    await page.keyboard.type('run');
+    await page.keyboard.press('End');
+    await page.keyboard.press('Control+f');
+    await expect(input).toBeFocused();
+    expect(await input.evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd]))
+      .toEqual([0, 3]);
+
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.graph-node-search-active')).toHaveCount(1);
+    await expect(input).toHaveValue('run');
+  });
+});

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { isTextField } from './text_field';
 
 export type InteractionMode = 'hand' | 'select';
 
@@ -11,9 +12,7 @@ export function useInteractionMode(
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if (e.key === 'Control') setCtrlHeld(true);
-      const el = e.target as HTMLElement;
-      const tag = el?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || el?.isContentEditable) return;
+      if (isTextField(e.target)) return;
       if (e.key === 'h' || e.key === 'H') setMode('hand');
       if (e.key === 'v' || e.key === 'V') setMode('select');
     };

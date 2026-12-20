@@ -1,3 +1,5 @@
+import { MODIFIER_KEYS } from './text_field';
+
 /**
  * A key typed in an editor stays in the editor.
  *
@@ -18,8 +20,10 @@
  * of a key. (The graph library's own opt-out, the `nokey` class, lets the
  * press of a chord through and drops one release: after Ctrl+Enter in the
  * editor it counts a key as still held and Shift+click stops adding.)
+ *
+ * The same law holds for every other text field of the app: see
+ * `text_field.ts`.
  */
-const MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'Meta']);
 
 function keepInside(event: KeyboardEvent) {
     if (!MODIFIER_KEYS.has(event.key)) {
