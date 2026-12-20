@@ -2,8 +2,8 @@ name: Tests
 on:
   push:
     branches: [ main ]
+  # Every pull request, whatever its base.
   pull_request:
-    branches: [ main ]
 jobs:
   test:
     timeout-minutes: 60

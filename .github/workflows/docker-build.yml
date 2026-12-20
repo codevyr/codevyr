@@ -16,9 +16,10 @@ on:
       - 'postcss.config.js'
       - 'tsconfig.json'
       - '.github/workflows/**'
+  # Every pull request, whatever its base: one stacked on another branch is
+  # linted, tested and audited like one against main. Only the image job
+  # below is kept for pull requests against main.
   pull_request:
-    branches:
-      - main
     paths:
       - 'src/**'
       - 'public/**'
@@ -97,6 +98,8 @@ jobs:
     name: Build and Push Docker Image
     runs-on: ubuntu-latest
     needs: [lint-and-test, security-scan]
+    # A pull request stacked on another branch publishes no image.
+    if: github.event_name != 'pull_request' || github.base_ref == 'main'
     permissions:
       contents: read
       packages: write
