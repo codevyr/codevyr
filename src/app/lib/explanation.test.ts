@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { isExplanation, meaningsAt, readExplanation, splitLegend, tapAt } from './explanation';
 
-const IR = '== IR ==\n%1 = statement `"a"` line 1 : Set<Instance>\n     in       top level\ncore %1\n';
-const WHOLE = `askl explain\nquery:\n   1 | "a"\n\n${IR}\n== execution ==\nlimits: read cap 1000, probe cap 1000, edge cap 0\n`;
+const IR = '== IR ==\n%1 = statement `"a"` line=1 : Set<Instance>\n     in       top\ncore %1\n';
+const WHOLE = `askl explain\nquery:\n   1 | "a"\n\n${IR}\n== execution ==\nlimits: read=1000 keeps=10000 probe=1000 edge=0 symbols=100\n`;
 const REFUSED = 'error:\n      --> 1:5\n';
 const OLD_PLAN = 'statements:\n%1 = statement `"a"` line 1 : Set<Instance, whole> 1 (1 symbol)\n';
 
@@ -54,29 +54,29 @@ describe('readExplanation', () => {
 });
 
 // A legend as the engine prints it (`legend=true`): the entries these tests
-// look up, copied from its snapshots.
+// look up, copied from the engine's answers.
 const LEGEND = [
   'legend:',
   '     op    arm                  one arm of a walk: the relation it walks (refs or has), its kind, its budget, the row type it visits and, when counted, how many it reaches',
   '     op    core                 a core: the required statements of one top-level statement, read together, joined by their conditions (lines=)',
-  '     op    probe                a probe of a statement: a read capped at the probe cap that finds how many instances the statement selects',
-  '     op    read                 a read: named Rk, a read the placement planned; named %n, one SQL statement the engine issued',
+  '     op    probe                a probe of a statement: a read kept to the probe cap as a statement\'s read is to the read cap (its symbols, then their rows) that finds the instances the statement selects: whole when it has at most the probe cap in symbols and their rows fit 10 × the probe cap',
+  '     op    read                 a read: named Rk, a read the placement planned; named Sk, a stage read the placement planned for a core read in stages; named %n, one SQL statement the engine issued',
   '     op    request              the request\'s wall time, and what its statements took summed (they may overlap)',
   '     op    statement            a statement of the query, numbered in pre-order: its own words, the line they start on, its row type',
-  '     op    totals               the size of the engine\'s answer, before the request\'s symbol cap and listing cap are applied',
+  '     op    totals               the size of the engine\'s answer: its instances and symbols before the request\'s symbol cap, how many symbols it shows, and the references, edges and containment read among those; before the listing cap',
   '     field context              the record of its block: what the context lines of the blocks around it hold for it',
   '     field own                  the terms it wrote itself',
   '     field relates              its relationship to the statement it is in',
   '     field role                 its role, required or optional, and for a required statement why it is required (why=)',
   '     role  required             it must have rows for its parent to keep a row: it names a start, is written with some, or lies between two that do',
   '     entry project              the project setting in force',
-  '     key   read=                the read cap: the most rows a read returns; a read that reaches it is cut',
+  '     key   read=                the read cap, in symbols: every read that keeps a statement\'s rows (its own read, a compiled core\'s, a derive\'s) keeps the rows of at most this many symbols, every row of each, within keeps= rows; past the cap in symbols it is cut, past keeps= with every symbol found not every instance of them is read (a derive, which counts its symbols over rows read to keeps=, is cut)',
   '     key   root=                the statement the core is read from',
   '     key   step=                the step it was issued in',
   '     key   step=probe           issued for the probe it names (probe:%n)',
   '     key   text=                the source as written',
   '     key   why=                 why it is so: one of the words written after why=',
-  '     key   why=fits             the smallest whole statement whose walks fit their budgets',
+  '     key   why=cheapest         of every statement the core can be read from, the one whose read works the least (rows over the budget they are read under, summed; a range certainly below another first, else measured, else guessed, unknown the largest), a tie to the lower number; rows=: its own count',
   '     key   why=start            it names where to start: a name, a glob, or a source that is not all',
   '     word  bare                 no relationship word was written: the edge read is the bare one',
   '     word  cached_read          a read through the result cache',
@@ -101,26 +101,28 @@ const EXPLAINED = [
   'core %1 %2 %3 lines=%4,%5',
   '',
   '== execution ==',
-  'limits: read=5 probe=5 edge=0',
+  'limits: read=5 keeps=50 probe=5 edge=0 symbols=100',
   '',
   'start of %1:',
   'probes:',
-  '%7 = probe %1 attempt=1 round=0 asked=own : Set<Instance, whole> 1',
-  '%8 = read %1 step=probe:%7 cached_read plain #dca488b56bf01fed limit=6 rows=1 : whole',
+  '%7 = probe %1 : Set<Instance, whole> 1',
+  '%8 = read %1 step=probe:%7 cached_read plain miss #dca488b56bf01fed nolimit took=0.900ms',
   'placement:',
-  'core %1 %2 %3 root=%1 why=fits rows=1 largest=10/500000',
-  'R3 = read %4 driver=walk from=%1 : whole',
+  'core %1 %2 %3 root=%1 why=cheapest rows=1',
+  'R3 = read %4 driver=walk from=%1 work=~1/500000,~1/500000 kept=? known=guess,unknown actual=1 : runtime',
   '     arm refs kind=extent budget=500000 visits=Reference count=1',
+  'own reads:',
+  '%9 = read %1 step=own cached_read persistent miss #40fcba63cf0eafc8 limit=2 rows=1 took=1.029ms : whole',
   '',
   'answer:',
-  '     totals instances=3 symbols=3 references=2 edges=2 containment=1',
+  '     totals instances=3 symbols=3 shown=3 references=2 edges=2 containment=1',
   'warnings:',
   '     none',
   '',
   'error:',
   '       = loc: no file matching \'a.c\' found in index',
   '',
-  '     Check query syntax: selectors `"name"`, scope `project("p")`.',
+  '     Check query syntax: names `"name"`, scope `project("p")`.',
   '',
   'time:',
   '     request took=32.241ms statements=29 summed=37.025ms',
@@ -132,10 +134,13 @@ describe('splitLegend', () => {
     const { text, legend } = splitLegend(`${EXPLAINED}\n${LEGEND}`);
     expect(text).toBe(EXPLAINED);
     expect(text).not.toContain('legend:');
-    expect(legend.get('key why=fits')).toEqual({
+    expect(legend.get('key why=cheapest')).toEqual({
       group: 'key',
-      token: 'why=fits',
-      meaning: 'the smallest whole statement whose walks fit their budgets',
+      token: 'why=cheapest',
+      meaning:
+        'of every statement the core can be read from, the one whose read works the least (rows over the budget ' +
+        'they are read under, summed; a range certainly below another first, else measured, else guessed, unknown ' +
+        'the largest), a tie to the lower number; rows=: its own count',
     });
     expect(legend.get('op core')?.meaning).toBe(
       'a core: the required statements of one top-level statement, read together, joined by their conditions (lines=)',
@@ -173,11 +178,11 @@ describe('meaningsAt', () => {
     return meaningsAt(lines, index, column + offset, legend);
   }
 
-  it('the hover of why=fits is its sentence', () => {
-    const got = hover('core %1 %2 %3 root', 'fits', 2);
-    expect(got?.meanings).toEqual([meaning('key why='), meaning('key why=fits')]);
+  it('the hover of why=cheapest is its sentence', () => {
+    const got = hover('core %1 %2 %3 root', 'cheapest', 2);
+    expect(got?.meanings).toEqual([meaning('key why='), meaning('key why=cheapest')]);
     const line = lines.find((l) => l.startsWith('core %1 %2 %3 root'))!;
-    expect(line.slice(got!.start, got!.end)).toBe('fits');
+    expect(line.slice(got!.start, got!.end)).toBe('cheapest');
   });
 
   it('the hover of a key is the key', () => {
@@ -197,7 +202,7 @@ describe('meaningsAt', () => {
   });
 
   it('the hover of a mode after " : " is the mode', () => {
-    expect(hover('%8 = read', ': whole', 2)?.meanings).toEqual([meaning('mode whole')]);
+    expect(hover('%9 = read', ': whole', 2)?.meanings).toEqual([meaning('mode whole')]);
     expect(hover('%7 = probe', 'whole')?.meanings).toEqual([meaning('mode whole')]);
     expect(hover('%7 = probe', 'Instance')).toBeNull();
   });
@@ -246,7 +251,7 @@ describe('meaningsAt', () => {
     expect(hover('core %1 %2 %3 root', '%1', 1)).toBeNull();
     expect(hover('core %1 %2 %3 root', 'root=%1', 6)).toBeNull();
     expect(hover('%8 = read', '#dca4', 1)).toBeNull();
-    expect(hover('%8 = read', 'rows=1 ', 3)).toBeNull();
+    expect(hover('%9 = read', 'rows=1 ', 3)).toBeNull();
   });
 
   it('a heading has no hover; its keys do', () => {
@@ -267,14 +272,14 @@ describe('meaningsAt', () => {
 
   it('nothing has a hover without a legend', () => {
     const index = lines.findIndex((line) => line.startsWith('core %1 %2 %3 root'));
-    expect(meaningsAt(lines, index, lines[index].indexOf('fits'), new Map())).toBeNull();
+    expect(meaningsAt(lines, index, lines[index].indexOf('cheapest'), new Map())).toBeNull();
   });
 
   it('a relationship word is looked up as a word, each of a choice on its own', () => {
-    // The engine's legend has no entry for the relationship words yet; were
-    // it to print them as words, `relates` and `arm` would show them.
+    // The engine prints a relationship word as a word (this is its entry
+    // for `has`); `relates` and `arm` show it. LEGEND above leaves it out.
     const { legend: withHas } = splitLegend(
-      `${EXPLAINED}\nlegend:\n     word  has                  (the engine's sentence)\n`,
+      `${EXPLAINED}\nlegend:\n     word  has                  the relationship word has: asks for containment, the parent contains the child\n`,
     );
     const at = (start: string, needle: string) => {
       const index = lines.findIndex((line) => line.startsWith(start));
@@ -299,20 +304,20 @@ describe('tapAt', () => {
   }
 
   it('a tap on a token with a meaning opens it', () => {
-    const { line, column } = place('core %1 %2 %3 root', 'fits', 1);
+    const { line, column } = place('core %1 %2 %3 root', 'cheapest', 1);
     const open = tapAt(lines, line, column, legend, null);
-    expect(open).toEqual({ line, start: lines[line].indexOf('fits'), end: lines[line].indexOf('fits') + 4 });
+    expect(open).toEqual({ line, start: lines[line].indexOf('cheapest'), end: lines[line].indexOf('cheapest') + 8 });
   });
 
   it('a second tap on the open token closes it, wherever on the token', () => {
-    const first = place('core %1 %2 %3 root', 'fits', 0);
+    const first = place('core %1 %2 %3 root', 'cheapest', 0);
     const open = tapAt(lines, first.line, first.column, legend, null);
-    const second = place('core %1 %2 %3 root', 'fits', 3);
+    const second = place('core %1 %2 %3 root', 'cheapest', 3);
     expect(tapAt(lines, second.line, second.column, legend, open)).toBeNull();
   });
 
   it('a tap on another token with a meaning opens that one instead', () => {
-    const first = place('core %1 %2 %3 root', 'fits');
+    const first = place('core %1 %2 %3 root', 'cheapest');
     const open = tapAt(lines, first.line, first.column, legend, null);
     const other = place('     role', 'required');
     expect(tapAt(lines, other.line, other.column, legend, open)).toEqual({
@@ -332,7 +337,7 @@ describe('tapAt', () => {
   });
 
   it('a tap where nothing has a meaning closes what is open, and opens nothing', () => {
-    const first = place('core %1 %2 %3 root', 'fits');
+    const first = place('core %1 %2 %3 root', 'cheapest');
     const open = tapAt(lines, first.line, first.column, legend, null);
     for (const [start, needle] of [
       ['     own', 'modx'],
@@ -347,7 +352,7 @@ describe('tapAt', () => {
   });
 
   it('a tap past the end of the text closes what is open', () => {
-    const first = place('core %1 %2 %3 root', 'fits');
+    const first = place('core %1 %2 %3 root', 'cheapest');
     const open = tapAt(lines, first.line, first.column, legend, null);
     expect(tapAt(lines, lines.length + 3, 0, legend, open)).toBeNull();
   });
