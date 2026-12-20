@@ -1,6 +1,7 @@
 // Monaco Editor language support for the user's Pest-based DSL
 // ID: 'askl'
 import * as monaco from 'monaco-editor';
+import { registerLanguageOnce } from './lib/monaco_language';
 
 /** The editor's id of the language. */
 const LANGUAGE_ID = 'askl';
@@ -218,11 +219,24 @@ const WORD_HOVERS: Record<string, { title: string; text: string }> = {
     },
 };
 
+/**
+ * Give `monaco` the askl language: its configuration, completion, hover and
+ * formatting. Once per Monaco instance (`registerLanguageOnce`): the editor
+ * calls it on every mount. The tokenizer is not here: it is the engine's
+ * (`loadAsklLanguage`).
+ */
 export function registerAskl(monaco: typeof import('monaco-editor')) {
+    registerLanguageOnce(
+        monaco,
+        { id: LANGUAGE_ID, extensions: ['.askl'], aliases: ['ASKL', 'askl'] },
+        () => registerAsklProviders(monaco),
+    );
+}
+
+function registerAsklProviders(monaco: typeof import('monaco-editor')) {
     const languageId = LANGUAGE_ID;
 
-    // 1) Register the language id
-    monaco.languages.register({ id: languageId, extensions: ['.askl'], aliases: ['ASKL', 'askl'] });
+    // 1) The language id is registered by `registerAskl`.
 
     // 2) Language configuration (brackets, comments, auto-closing, folding)
     monaco.languages.setLanguageConfiguration(languageId, {

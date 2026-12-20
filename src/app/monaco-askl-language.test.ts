@@ -23,26 +23,38 @@ function fakeMonaco() {
     tokenizer?: Record<string, Compiled[]>;
     completion?: { triggerCharacters: string[]; provideCompletionItems: (m: unknown, p: unknown) => { suggestions: { label: string; insertText: string; detail?: string }[] } };
     hover?: { provideHover: (m: unknown, p: unknown) => { contents: { value: string }[] } | null };
-  } = {};
+    /** How many times each registration was made. */
+    calls: Record<string, number>;
+  } = { calls: {} };
+  const count = (what: string) => {
+    got.calls[what] = (got.calls[what] ?? 0) + 1;
+  };
+  const languages: { id: string }[] = [];
   class Range {
     constructor(public a: number, public b: number, public c: number, public d: number) {}
   }
   const fake = {
     Range,
     languages: {
-      register: () => {},
-      setLanguageConfiguration: () => {},
+      getLanguages: () => languages,
+      register: (language: { id: string }) => {
+        languages.push(language);
+        count('register');
+      },
+      setLanguageConfiguration: () => count('setLanguageConfiguration'),
       setMonarchTokensProvider: (id: string, def: object) => {
         // A copy: Monaco's compiler writes into the definition it compiles.
         got.tokenizer = compile(id, structuredClone(def)).tokenizer as unknown as Record<string, Compiled[]>;
       },
       registerCompletionItemProvider: (_id: string, provider: typeof got.completion) => {
+        count('registerCompletionItemProvider');
         got.completion = provider;
       },
       registerHoverProvider: (_id: string, provider: typeof got.hover) => {
+        count('registerHoverProvider');
         got.hover = provider;
       },
-      registerDocumentFormattingEditProvider: () => {},
+      registerDocumentFormattingEditProvider: () => count('registerDocumentFormattingEditProvider'),
       CompletionItemKind: { Function: 1, Operator: 2, Keyword: 3, Snippet: 4 },
       CompletionItemInsertTextRule: { InsertAsSnippet: 4 },
     },
@@ -747,5 +759,35 @@ describe('askl language: the editor loads the language from the engine', () => {
     expect(await first).toBe(true);
     expect(await second).toBe(true);
     expect(asked).toBe(1);
+  });
+});
+
+describe('askl language: a Monaco gets the language once, however often an editor mounts', () => {
+  it('a second editor mount registers nothing again, and the engine\'s grammar still arrives', async () => {
+    const { got, monaco } = fakeMonaco();
+    registerAskl(monaco);
+    const once = { ...got.calls };
+    expect(once).toEqual({
+      register: 1,
+      setLanguageConfiguration: 1,
+      registerCompletionItemProvider: 1,
+      registerHoverProvider: 1,
+      registerDocumentFormattingEditProvider: 1,
+    });
+    // The editor is mounted again (a layout change): its `beforeMount` runs again.
+    registerAskl(monaco);
+    expect(await loadAsklLanguage(monaco, () => Promise.resolve(new Response(JSON.stringify(DOCUMENT))))).toBe(true);
+    registerAskl(monaco);
+    expect(got.calls).toEqual(once);
+    expect(tokenOf(got.tokenizer!, 'root', 'calls ')).toBe('keyword');
+  });
+
+  it('another Monaco gets its own registration', () => {
+    const first = fakeMonaco();
+    const second = fakeMonaco();
+    registerAskl(first.monaco);
+    registerAskl(second.monaco);
+    expect(first.got.calls.registerCompletionItemProvider).toBe(1);
+    expect(second.got.calls.registerCompletionItemProvider).toBe(1);
   });
 });

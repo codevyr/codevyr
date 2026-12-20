@@ -1,17 +1,22 @@
+import { registerLanguageOnce } from './lib/monaco_language';
+
+const languageId = 'makefile';
+
+/** Give `monaco` the Makefile language, once per Monaco instance. */
 export function registerMakefile(monaco: typeof import('monaco-editor')) {
-  const languageId = 'makefile';
-  const existing = monaco.languages.getLanguages().some((language) => language.id === languageId);
-  if (existing) {
-    return;
-  }
+  registerLanguageOnce(
+    monaco,
+    {
+      id: languageId,
+      extensions: ['.mk', '.mak'],
+      filenames: ['Makefile', 'makefile', 'GNUmakefile'],
+      aliases: ['Makefile', 'make'],
+    },
+    () => registerMakefileProviders(monaco),
+  );
+}
 
-  monaco.languages.register({
-    id: languageId,
-    extensions: ['.mk', '.mak'],
-    filenames: ['Makefile', 'makefile', 'GNUmakefile'],
-    aliases: ['Makefile', 'make'],
-  });
-
+function registerMakefileProviders(monaco: typeof import('monaco-editor')) {
   monaco.languages.setLanguageConfiguration(languageId, {
     comments: {
       lineComment: '#',

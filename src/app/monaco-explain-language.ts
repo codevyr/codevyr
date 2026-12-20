@@ -2,6 +2,7 @@
 // ID: 'askl-explain'
 import type * as monaco from 'monaco-editor';
 import { Legend, LegendEntry, OpenToken, meaningsAt, tapAt } from './lib/explanation';
+import { registerLanguageOnce } from './lib/monaco_language';
 
 export const EXPLAIN_LANGUAGE = 'askl-explain';
 
@@ -29,11 +30,10 @@ export function hoverText(entry: LegendEntry): string {
  * per Monaco instance.
  */
 export function registerExplain(m: typeof monaco) {
-  if (m.languages.getLanguages().some((language) => language.id === EXPLAIN_LANGUAGE)) {
-    return;
-  }
-  m.languages.register({ id: EXPLAIN_LANGUAGE });
+  registerLanguageOnce(m, { id: EXPLAIN_LANGUAGE }, () => registerExplainProviders(m));
+}
 
+function registerExplainProviders(m: typeof monaco) {
   m.languages.setMonarchTokensProvider(EXPLAIN_LANGUAGE, {
     tokenizer: {
       root: [
