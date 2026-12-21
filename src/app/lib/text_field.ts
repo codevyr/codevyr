@@ -1,13 +1,20 @@
 /**
- * A key typed in a text field stays in the text field.
+ * A key typed in a text field stays in the text field; the page's commands
+ * run from any focus.
  *
  * The graph library and the app listen for keys on the whole document; each
  * key typed in a text field is the field's, so none of them may act on it.
- * The bare modifier keys (Shift, Control, Alt, Meta) are the exception: the
- * graph reads them for what the mouse does while they are held (Shift adds to
- * the selection, Ctrl selects by dragging), wherever the focus is.
+ * The bare modifier keys (Shift, Control, Alt, Meta) pass: the graph reads
+ * them for what the mouse does while they are held (Shift adds to the
+ * selection, Ctrl selects by dragging), wherever the focus is.
  *
- * Two pieces carry this:
+ * The page's commands (Ctrl+S saves the query to a file, Ctrl+O opens one)
+ * are not typed into anything: they are the page's wherever the focus is, a
+ * text field or not. `page_commands.ts` is the one answer to which keys they
+ * are; it takes their press and release on the window in the capture phase,
+ * before any field, editor or graph listener, so they never reach a field.
+ *
+ * Two pieces carry the first half:
  *
  * - `isTextField` is the one answer to "does this key go to a text field".
  *   Every app listener that acts on a key asks it.

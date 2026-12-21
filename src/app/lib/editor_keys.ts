@@ -21,8 +21,9 @@ import { MODIFIER_KEYS } from './text_field';
  * press of a chord through and drops one release: after Ctrl+Enter in the
  * editor it counts a key as still held and Shift+click stops adding.)
  *
- * The same law holds for every other text field of the app: see
- * `text_field.ts`.
+ * The same law holds for every other text field of the app, and the page's
+ * commands (Ctrl+S, Ctrl+O) run from the editor as from any focus: they are
+ * taken on the window before the editor sees them. See `text_field.ts`.
  */
 
 function keepInside(event: KeyboardEvent) {

@@ -25,7 +25,8 @@ import { NO_RUN, nextRun, type QueryRun } from './lib/query_run';
 import type { AnswerSign } from './lib/answer_sign';
 import { showAnswer, showTab } from './lib/narrow_layout';
 import { useNarrowLayout } from './lib/use_narrow_layout';
-import { isTextField, keepKeysInTextFields } from './lib/text_field';
+import { keepKeysInTextFields } from './lib/text_field';
+import { pageCommandKeys } from './lib/page_commands';
 
 
 const CODE_TABSET_ID = "code-tabset";
@@ -316,22 +317,19 @@ export default function Home() {
     }
   }, []);
 
-  // Ctrl+S → save to file, Ctrl+O → open from file
+  // The page's commands (Ctrl+S saves to a file, Ctrl+O opens one) run from
+  // any focus: their keys are taken on the window in the capture phase, before
+  // any editor, field or graph listener sees them (`lib/page_commands.ts`).
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey)) return;
-      if (isTextField(e.target)) return;
-
-      if (e.key === 's') {
-        e.preventDefault();
-        handleSaveToFile();
-      } else if (e.key === 'o') {
-        e.preventDefault();
-        handleOpenFromFile();
-      }
+    const keys = pageCommandKeys((command) => {
+      void (command === 'save' ? handleSaveToFile() : handleOpenFromFile());
+    });
+    window.addEventListener('keydown', keys.keydown, true);
+    window.addEventListener('keyup', keys.keyup, true);
+    return () => {
+      window.removeEventListener('keydown', keys.keydown, true);
+      window.removeEventListener('keyup', keys.keyup, true);
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
   }, [handleSaveToFile, handleOpenFromFile]);
 
   const handleSelectFile = useCallback((focus: CodeFocus) => {

@@ -2,10 +2,16 @@ const ASKL_FILE_TYPE = { description: 'Askl Query', accept: { 'text/plain': ['.a
 
 export async function saveQueryToFile(query: string): Promise<void> {
   if ('showSaveFilePicker' in window) {
-    const handle = await (window as any).showSaveFilePicker({
-      suggestedName: 'query.askl',
-      types: [ASKL_FILE_TYPE],
-    });
+    let handle;
+    try {
+      handle = await (window as any).showSaveFilePicker({
+        suggestedName: 'query.askl',
+        types: [ASKL_FILE_TYPE],
+      });
+    } catch (e: any) {
+      if (e?.name === 'AbortError') return; // user cancelled
+      throw e;
+    }
     const writable = await handle.createWritable();
     await writable.write(query);
     await writable.close();

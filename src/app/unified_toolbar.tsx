@@ -20,6 +20,7 @@ import type { ScreenshotMode } from './lib/use_screenshot';
 import type { InteractionMode } from './lib/use_interaction_mode';
 import type { GraphViewerHandle } from './graph_viewer';
 import { useOverflowToolbar, type ToolbarGroupConfig } from './lib/use_overflow_toolbar';
+import { pageCommandLabel } from './lib/page_commands';
 
 export type ShareStatus = 'idle' | 'copied' | 'error';
 
@@ -167,8 +168,7 @@ export function UnifiedToolbar({
   onAutoMergeChange,
   hasGraph,
 }: UnifiedToolbarProps) {
-  const modKey =
-    typeof navigator !== 'undefined' && /Mac/i.test(navigator.userAgent) ? '⌘' : 'Ctrl+';
+  const mac = typeof navigator !== 'undefined' && /Mac/i.test(navigator.userAgent);
 
   const statusText =
     shareStatus === 'copied' ? 'Copied' : shareStatus === 'error' ? 'Copy failed' : null;
@@ -195,8 +195,8 @@ export function UnifiedToolbar({
           title: 'Query actions',
           icon: <LuFileText className={iconClassName} />,
           items: [
-            { label: 'Save to File...', onSelect: onSaveToFile, shortcut: `${modKey}S` },
-            { label: 'Open from File...', onSelect: onOpenFromFile, shortcut: `${modKey}O` },
+            { label: 'Save to File...', onSelect: onSaveToFile, shortcut: pageCommandLabel('save', mac) },
+            { label: 'Open from File...', onSelect: onOpenFromFile, shortcut: pageCommandLabel('open', mac) },
             'separator',
             { label: shareLinkLabel, onSelect: onShare },
           ],
