@@ -222,6 +222,71 @@ describe('askl language: sources take where and union', () => {
   });
 });
 
+describe('askl language: the set words `minus`, `intersect` and `instances` beside `union`', () => {
+  const suggestionsFor = (word: string) =>
+    capture().completion!.provideCompletionItems(model(word), position).suggestions;
+  const hoverText = (word: string) =>
+    capture()
+      .hover!.provideHover(model(word), position)
+      ?.contents.map((c) => c.value)
+      .join(' ') ?? '';
+
+  it('highlights them as `union` is highlighted, and no word that holds them', () => {
+    const { tokenizer } = capture();
+    const union = tokenOf(tokenizer!, 'root', 'union #y');
+    expect(union).toBe('keyword.operator');
+    expect(tokenOf(tokenizer!, 'root', 'minus #y')).toBe(union);
+    expect(tokenOf(tokenizer!, 'root', 'intersect #y')).toBe(union);
+    expect(tokenOf(tokenizer!, 'root', 'instances(#y)')).toBe(union);
+    for (const ident of ['minused', 'intersection', 'instancesOf']) {
+      expect(String(tokenOf(tokenizer!, 'root', ident)), ident).not.toMatch(/^keyword/);
+    }
+  });
+
+  it('completes them where `union` is completed', () => {
+    const byLabel = new Map(suggestionsFor('').map((s) => [s.label, s]));
+    const union = byLabel.get('union')!;
+    for (const word of ['minus', 'intersect']) {
+      expect(byLabel.get(word)?.kind, word).toBe(union.kind);
+      expect(byLabel.get(word)?.insertText, word).toBe(`${word} `);
+    }
+    expect(byLabel.get('minus')?.detail).toContain('#x minus #y');
+    expect(byLabel.get('intersect')?.detail).toContain('#x intersect #y');
+    expect(byLabel.get('instances')?.kind).toBe(union.kind);
+    expect(byLabel.get('instances')?.insertText).toBe('instances(${1:#name})');
+    expect(byLabel.get('instances')?.detail).toContain('#x minus instances(#y)');
+    for (const word of ['union', 'minus', 'intersect', 'instances']) {
+      expect(byLabel.get(word)?.detail ?? '', word).not.toContain('\n');
+    }
+  });
+
+  it('explains each on hover, as `union` is explained', () => {
+    const minus = hoverText('minus');
+    expect(minus).toContain('**minus** (joins sources)');
+    expect(minus).toContain('#a minus #b');
+    expect(minus).toContain('not in');
+    expect(minus).toContain('all minus #w');
+    expect(minus).toContain('`#x minus func` → `#x where not func`');
+    const intersect = hoverText('intersect');
+    expect(intersect).toContain('**intersect** (joins sources)');
+    expect(intersect).toContain('#a intersect #b');
+    expect(intersect).toContain('(#a minus #b) union #c');
+    const instances = hoverText('instances');
+    expect(instances).toContain('**instances** (on the right of `minus` or `intersect`)');
+    expect(instances).toContain('compare exact instances, not symbols');
+    expect(instances).toContain('#a minus instances(#b)');
+  });
+
+  it('names all three set words where a hover says what joins sources', () => {
+    for (const word of ['union', 'or', 'and', '#x']) {
+      const text = hoverText(word);
+      for (const set of ['union', 'minus', 'intersect'].filter((set) => set !== word)) {
+        expect(text, `${word}: ${set}`).toContain(`\`${set}\``);
+      }
+    }
+  });
+});
+
 describe('askl language: a relationship word says how its statement is reached', () => {
   const words = ['has', 'refs', 'declares', 'holds', 'calls', 'writes', 'takes', 'reads'];
   const detailOf = (word: string) =>

@@ -165,6 +165,18 @@
       "kind": "set"
     },
     {
+      "text": "minus",
+      "kind": "set"
+    },
+    {
+      "text": "intersect",
+      "kind": "set"
+    },
+    {
+      "text": "instances",
+      "kind": "set"
+    },
+    {
       "text": "where",
       "kind": "set"
     },
@@ -265,6 +277,9 @@
     ],
     "setWords": [
       "union",
+      "minus",
+      "intersect",
+      "instances",
       "where"
     ],
     "layerLiteralWords": [

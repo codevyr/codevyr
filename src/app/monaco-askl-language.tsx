@@ -340,6 +340,28 @@ function registerAsklProviders(monaco: typeof import('monaco-editor')) {
                     range: range,
                 },
                 {
+                    label: 'minus',
+                    kind: monaco.languages.CompletionItemKind.Operator,
+                    insertText: 'minus ',
+                    detail: 'joins sources: the rows of the left whose symbol is not in the right (`#x minus #y`)',
+                    range: range,
+                },
+                {
+                    label: 'intersect',
+                    kind: monaco.languages.CompletionItemKind.Operator,
+                    insertText: 'intersect ',
+                    detail: 'joins sources: the rows of both whose symbol is in both (`#x intersect #y`)',
+                    range: range,
+                },
+                {
+                    label: 'instances',
+                    kind: monaco.languages.CompletionItemKind.Operator,
+                    insertText: 'instances(${1:#name})',
+                    insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+                    detail: 'on the right of `minus` or `intersect`: compare exact instances, not symbols (`#x minus instances(#y)`)',
+                    range: range,
+                },
+                {
                     label: 'all',
                     kind: monaco.languages.CompletionItemKind.Keyword,
                     insertText: 'all where ${1:func}',
@@ -657,8 +679,8 @@ function registerAsklProviders(monaco: typeof import('monaco-editor')) {
                         { value: '`#name` is shorthand for `use("name")`' },
                         {
                             value:
-                                'A source: filter it with `where` (`#name where func`) and join it with `union` ' +
-                                '(`#name union #other`).',
+                                'A source: filter it with `where` (`#name where func`) and join it with `union`, ' +
+                                '`minus` or `intersect` (`#name union #other`).',
                         },
                     ],
                 };
@@ -673,7 +695,8 @@ function registerAsklProviders(monaco: typeof import('monaco-editor')) {
                                 'relationship): two names side by side are an error, written `"a" or "b"` (either) ' +
                                 'or `"a" and "b"` (both). Different kinds side by side mean `and`: `func "main"`. ' +
                                 'A combination that can never match (`"a" and "b"`, `func and data`) is an error. ' +
-                                '`and` and `or` join tests, never sources: `search("a") union search("b")`, `#x where func`.',
+                                '`and` and `or` join tests, never sources: sources join with `union`, `minus` or ' +
+                                '`intersect` (`search("a") union search("b")`) and are filtered with `where` (`#x where func`).',
                         },
                     ],
                 };
@@ -714,7 +737,46 @@ function registerAsklProviders(monaco: typeof import('monaco-editor')) {
                         {
                             value:
                                 'The rows of either source: `#x union #y`, `search("a") union search("b")`. ' +
-                                'To filter a union, put it in parentheses: `(#x union #y) where func`.',
+                                'To filter a union, put it in parentheses: `(#x union #y) where func`. `minus` and ' +
+                                '`intersect` join sources too; different set words need parentheses: ' +
+                                '`(#a minus #b) union #c`.',
+                        },
+                    ],
+                };
+            }
+            if (word.word === 'minus') {
+                return {
+                    contents: [
+                        { value: '**minus** (joins sources)' },
+                        {
+                            value:
+                                'The rows of the left source whose symbol is not in the right one: `#a minus #b`. ' +
+                                'In braces, `"vfs_read" { all minus #w }` lists what vfs_read relates to outside `w`. ' +
+                                'It joins sources, never tests: `#x minus func` → `#x where not func`.',
+                        },
+                    ],
+                };
+            }
+            if (word.word === 'intersect') {
+                return {
+                    contents: [
+                        { value: '**intersect** (joins sources)' },
+                        {
+                            value:
+                                'The rows of both sources whose symbol is in both: `#a intersect #b`. ' +
+                                'Different set words need parentheses: `(#a minus #b) union #c`; one word chains.',
+                        },
+                    ],
+                };
+            }
+            if (word.word === 'instances') {
+                return {
+                    contents: [
+                        { value: '**instances** (on the right of `minus` or `intersect`)' },
+                        {
+                            value:
+                                'Makes the step compare exact instances, not symbols: `#a minus instances(#b)` removes ' +
+                                'only the very rows of `b`; `#a intersect instances(#b)` keeps the rows in both.',
                         },
                     ],
                 };
