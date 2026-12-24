@@ -21,7 +21,7 @@ type Compiled = {
 function fakeMonaco() {
   const got: {
     tokenizer?: Record<string, Compiled[]>;
-    completion?: { triggerCharacters: string[]; provideCompletionItems: (m: unknown, p: unknown) => { suggestions: { label: string; insertText: string; detail?: string }[] } };
+    completion?: { triggerCharacters: string[]; provideCompletionItems: (m: unknown, p: unknown) => { suggestions: { label: string; kind?: unknown; insertText: string; detail?: string }[] } };
     hover?: { provideHover: (m: unknown, p: unknown) => { contents: { value: string }[] } | null };
     /** How many times each registration was made. */
     calls: Record<string, number>;
@@ -253,7 +253,7 @@ describe('askl language: a relationship word says how its statement is reached',
   it('prints no query in the November form', () => {
     const everything = [
       ...capture().completion!.provideCompletionItems(model(''), position).suggestions.map((s) => s.detail ?? ''),
-      ...['where', 'or', 'and', 'union', 'all', 'quiet', 'some', 'forced', ...words].map(hoverText),
+      ...['where', 'or', 'and', 'union', 'all', 'quiet', 'some', 'no', 'forced', ...words].map(hoverText),
     ].join('\n');
     expect(everything).not.toMatch(/\b(has|refs|declares|holds|calls|writes|takes|reads) \{/);
   });
@@ -429,6 +429,72 @@ describe('askl language: a child that names a start filters, `some` makes one fi
     expect(text).not.toContain('condition');
     expect(text).toContain('lists');
     expect(text).toContain('top-level');
+  });
+
+  it('highlights `no` as `some` is, and not inside a name', () => {
+    const { tokenizer } = capture();
+    expect(tokenOf(tokenizer!, 'root', 'no "kfree"')).toBe(tokenOf(tokenizer!, 'root', 'some "kfree"'));
+    expect(tokenOf(tokenizer!, 'root', 'no calls func')).toBe('keyword');
+    for (const ident of ['node', 'notify', 'nonce']) {
+      expect(String(tokenOf(tokenizer!, 'root', ident))).not.toMatch(/^keyword/);
+    }
+  });
+
+  it('completes `no` where `some` is completed, as the same kind of word', () => {
+    const all = suggestionsFor('');
+    const some = all.find((s) => s.label === 'some');
+    const no = all.find((s) => s.label === 'no');
+    expect(no?.insertText).toBe('no ');
+    expect(no?.kind).toBe(some?.kind);
+    expect(no?.detail).toContain('keeps the parent only when it has no such child');
+    expect(no?.detail).not.toContain('\n');
+    expect(all.indexOf(no!)).toBe(all.indexOf(some!) + 1);
+  });
+
+  it('explains on hover what `no` keeps, what its braces narrow and that it means no direct line', () => {
+    const text = hoverText('no');
+    expect(text).toContain('**no** (in front of a statement in braces)');
+    expect(text).toContain('func(g"vfs_*") { no "kfree" }');
+    expect(text).toContain('keeps the parent only when it has no such child');
+    expect(text).toContain('nothing of the `no` statement is shown');
+    expect(text).toContain('`no "b" { "c" }`');
+    expect(text).toContain('no b that relates to c');
+    expect(text).toContain('`no calls "x"` means no direct line');
+    expect(text).toContain('top-level');
+  });
+
+  it('explains `no` and `some` after a traversal word as before it', () => {
+    // A mode word may stand first (`unnest no calls func`): the hover is
+    // decided by the word under the cursor, not by the statement's first word.
+    const lineModel = (line: string) => {
+      const wordAt = ({ column }: { column: number }) => {
+        const ident = /[A-Za-z_]\w*/g;
+        for (let m = ident.exec(line); m; m = ident.exec(line)) {
+          const start = m.index + 1;
+          if (column >= start && column <= start + m[0].length) {
+            return { word: m[0], startColumn: start, endColumn: start + m[0].length };
+          }
+        }
+        return null;
+      };
+      return {
+        getLineContent: () => line,
+        getWordAtPosition: wordAt,
+        getWordUntilPosition: wordAt,
+      };
+    };
+    const hoverAt = (line: string, word: string) =>
+      capture()
+        .hover!.provideHover(lineModel(line), { lineNumber: 1, column: line.indexOf(` ${word} `) + 2 })
+        ?.contents.map((c) => c.value)
+        .join(' ') ?? '';
+    for (const word of ['no', 'some']) {
+      expect(hoverAt(`"p" { unnest ${word} calls func }`, word), word).toBe(hoverText(word));
+      expect(hoverAt(`"p" { nested ${word} calls func }`, word), word).toBe(hoverText(word));
+    }
+    const words = suggestionsFor('').map((s) => s.label);
+    expect(words).toContain('no');
+    expect(words).toContain('unnest');
   });
 });
 

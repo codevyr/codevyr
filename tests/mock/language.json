@@ -141,6 +141,10 @@
       "kind": "statement"
     },
     {
+      "text": "no",
+      "kind": "statement"
+    },
+    {
       "text": "symbol",
       "kind": "statement"
     },
@@ -251,6 +255,7 @@
       "forced",
       "quiet",
       "some",
+      "no",
       "symbol"
     ],
     "logicalWords": [

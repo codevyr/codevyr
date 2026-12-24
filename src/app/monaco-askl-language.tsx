@@ -363,6 +363,13 @@ function registerAsklProviders(monaco: typeof import('monaco-editor')) {
                     range: range,
                 },
                 {
+                    label: 'no',
+                    kind: monaco.languages.CompletionItemKind.Keyword,
+                    insertText: 'no ',
+                    detail: 'in front of a statement in braces: keeps the parent only when it has no such child (`func(g"vfs_*") { no "kfree" }`)',
+                    range: range,
+                },
+                {
                     label: 'context',
                     kind: monaco.languages.CompletionItemKind.Keyword,
                     insertText: 'context ${1:project("name")}',
@@ -814,6 +821,22 @@ function registerAsklProviders(monaco: typeof import('monaco-editor')) {
                                 '`"main" { some writes data }` is main only ' +
                                 'if it writes some data. It tests the line its own statement names. On a ' +
                                 'top-level statement it is an error: there is no parent.',
+                        },
+                    ],
+                };
+            }
+            if (word.word === 'no') {
+                return {
+                    contents: [
+                        { value: '**no** (in front of a statement in braces)' },
+                        {
+                            value:
+                                '`no` keeps the parent only when it has no such child: ' +
+                                '`func(g"vfs_*") { no "kfree" }` is the vfs_ functions that refer to no kfree. ' +
+                                'It is read from the parent\'s rows, and nothing of the `no` statement is shown. ' +
+                                'Braces after it narrow the `no` statement: `no "b" { "c" }` is no b that relates to c. ' +
+                                '`no calls "x"` means no direct line; a longer path is written one statement per hop. ' +
+                                'On a top-level statement it is an error: there is no parent.',
                         },
                     ],
                 };
