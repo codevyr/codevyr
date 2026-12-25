@@ -315,6 +315,30 @@ describe('askl language: a relationship word says how its statement is reached',
     }
   });
 
+  it('says that `and` and `not` between the words test the pair, and never that only `or` joins them', () => {
+    for (const word of words) {
+      const said = hoverText(word);
+      expect(said, word).toContain('`calls or holds`');
+      expect(said, word).toContain('test the pair');
+      expect(said, word).toContain('"vfs_read" { calls and writes }');
+      expect(said, word).toContain('func { refs and not calls "kfree" }');
+      expect(said, word).toContain('has and not refs func');
+      expect(said, word).toContain('A bare `not calls`');
+      expect(said, word).not.toContain('Words join with `or`:');
+    }
+    for (const word of ['and', 'or']) {
+      expect(hoverText(word), word).toContain('both of one pair');
+      expect(hoverText(word), word).toContain('`calls and not refs`');
+    }
+    expect(hoverText('not')).toContain('refs and not calls "x"');
+    expect(hoverText('nested')).toContain('chooses which of its rows are shown');
+    expect(detailOf('and')).toContain('`calls and writes`');
+    expect(detailOf('not')).toContain('`refs and not calls`');
+    for (const word of ['and', 'not']) {
+      expect(detailOf(word), word).not.toContain('\n');
+    }
+  });
+
   it('prints no query in the November form', () => {
     const everything = [
       ...capture().completion!.provideCompletionItems(model(''), position).suggestions.map((s) => s.detail ?? ''),

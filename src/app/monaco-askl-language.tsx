@@ -215,7 +215,8 @@ const WORD_HOVERS: Record<string, { title: string; text: string }> = {
         text:
             'The test after it does not hold: `all where func and not g"test_*"`. It takes a test, never a ' +
             'source (`not #x` is an error), and binds tighter than `and` and `or`. Beside a name it is joined ' +
-            'with `and`: `"main" and not "x"`.',
+            'with `and`: `"main" and not "x"`. On a relationship word it tests the pair, a parent and one ' +
+            'target over all the lines between them: `refs and not calls "x"` is who names x and never calls it.',
     },
 };
 
@@ -315,14 +316,18 @@ function registerAsklProviders(monaco: typeof import('monaco-editor')) {
                     label: 'and',
                     kind: monaco.languages.CompletionItemKind.Operator,
                     insertText: 'and ',
-                    detail: 'operator: both hold, as different kinds side by side do (binds tighter than `or`)',
+                    detail:
+                        'operator: both hold, as different kinds side by side do (binds tighter than `or`); ' +
+                        'between relationship words, both of one pair (`calls and writes`)',
                     range: range,
                 },
                 {
                     label: 'not',
                     kind: monaco.languages.CompletionItemKind.Operator,
                     insertText: 'not ',
-                    detail: 'operator: exclude (beside a name, join with `and`: `"main" and not "len"`)',
+                    detail:
+                        'operator: exclude (beside a name, join with `and`: `"main" and not "len"`); ' +
+                        'on a relationship word, of the pair (`refs and not calls`)',
                     range: range,
                 },
                 {
@@ -694,7 +699,9 @@ function registerAsklProviders(monaco: typeof import('monaco-editor')) {
                                 'A statement holds one expression of each kind (name, type, project, package, ' +
                                 'relationship): two names side by side are an error, written `"a" or "b"` (either) ' +
                                 'or `"a" and "b"` (both). Different kinds side by side mean `and`: `func "main"`. ' +
-                                'A combination that can never match (`"a" and "b"`, `func and data`) is an error. ' +
+                                'A combination that can never match (`"a" and "b"`, `func and data`, `calls and not ' +
+                                'refs`) is an error. Between relationship words `or` is a line of either, and `and` ' +
+                                'is both of one pair, a parent and one target over all their lines (`calls and writes`). ' +
                                 '`and` and `or` join tests, never sources: sources join with `union`, `minus` or ' +
                                 '`intersect` (`search("a") union search("b")`) and are filtered with `where` (`#x where func`).',
                         },
@@ -725,7 +732,13 @@ function registerAsklProviders(monaco: typeof import('monaco-editor')) {
                                 'among its terms: `"vfs_read" { calls func }` is what vfs_read calls, `{ calls "kfree" }` ' +
                                 'who calls kfree. Each child has its own word (`"a" { calls "b"; has "c" }`); a child ' +
                                 'with none is reached by any of the four. A word on a top-level statement is an error: ' +
-                                'it has no parent. Words join with `or`: `calls or holds`.',
+                                'it has no parent. Words join with `or` (`calls or holds`: a line of either). `and` and ' +
+                                '`not` between them test the pair, this parent and one target over all the lines ' +
+                                'between the two: `"vfs_read" { calls and writes }` is what it both calls and writes, ' +
+                                '`func { refs and not calls "kfree" }` who names kfree and never calls it, ' +
+                                '`file("a.c") { has and not refs func }` the functions the file holds and nothing in ' +
+                                'it refers to. A bare `not calls` is what the parent relates to at all and never ' +
+                                'calls. Where a line states no role the pair is undecided, and the answer counts it.',
                         },
                     ],
                 };
@@ -943,7 +956,8 @@ function registerAsklProviders(monaco: typeof import('monaco-editor')) {
                                 'descendant at any depth, except folded (macro-generated) symbols. `nested`: exactly ' +
                                 'one structural level, folded or not (`file("main.c") { nested }` is the file\'s own ' +
                                 'declarations). `unnest`: every descendant, folded ones too. Neither changes what a ' +
-                                'relationship means.',
+                                'relationship means: under `has and not refs nested` the pair is judged at any depth, ' +
+                                'and `nested` chooses which of its rows are shown.',
                         },
                     ],
                 };
